@@ -1,0 +1,338 @@
+"""Order API routes for OpsFlow."""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from sqlalchemy import select, func
+from typing import List
+
+from app.core.database import get_db
+from app.models.customer import Customer
+from app.models.order import Order, OrderItem
+from app.models.product import Product
+from app.schemas.order import (
+    OrderCreate,
+    OrderUpdate,
+    OrderInDB,
+    OrderWithItemsInDB,
+    OrderListResponse,
+    OrderSearchParams,
+    OrderItemCreate,
+    OrderItemInDB,
+    OrderItemResponse,
+)
+
+
+router = APIRouter(prefix="/v1/orders", tags=["Orders"])
+
+
+@router.post(
+    "/", response_model=OrderWithItemsInDB, status_code=status.HTTP_201_CREATED
+)
+async def create_order(
+    order_data: OrderCreate,
+    db: Session = Depends(get_db),
+):
+    """Create a new order."""
+    # Validate customer exists
+    customer_stmt = select(Customer).where(Customer.id == order_data.customer_id)
+    customer_result = db.execute(customer_stmt)
+    customer = customer_result.scalar_one_or_none()
+
+    if not customer:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Customer with ID {order_data.customer_id} not found",
+        )
+
+    # Validate products and calculate totals
+    subtotal = 0.0
+    order_items = []
+
+    for item_data in order_data.items:
+        # Check product exists and has sufficient stock
+        product_stmt = select(Product).where(Product.id == item_data.product_id)
+        product_result = db.execute(product_stmt)
+        product = product_result.scalar_one_or_none()
+
+        if not product:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Product with ID {item_data.product_id} not found",
+            )
+
+        if not product.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product with ID {item_data.product_id} is not active",
+            )
+
+        if product.stock_quantity < item_data.quantity:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product with ID {item_data.product_id} has insufficient stock "
+                       f"(available: {product.stock_quantity}, requested: {item_data.quantity})",
+            )
+
+        # Calculate item price
+        unit_price = float(product.price)
+        item_total = unit_price * item_data.quantity
+
+        # Create order item
+        order_item = OrderItem(
+            product_id=item_data.product_id,
+            quantity=item_data.quantity,
+            unit_price=unit_price,
+            total_price=item_total,
+        )
+
+        # Reduce product stock
+        product.stock_quantity -= item_data.quantity
+
+        subtotal += item_total
+        order_items.append(order_item)
+
+    # Calculate tax (simple 10% tax for now)
+    tax_rate = 0.10
+    tax = round(subtotal * tax_rate, 2)
+    total = round(subtotal + tax, 2)
+
+    # Generate order number
+    from uuid import uuid4
+    from datetime import datetime
+
+    order_number = f"ORD-{datetime.utcnow().strftime('%Y%m%d')}-{str(uuid4())[:8].upper()}"
+
+    # Create the order
+    new_order = Order(
+        order_number=order_number,
+        customer_id=order_data.customer_id,
+        status="pending",
+        subtotal=subtotal,
+        tax=tax,
+        total=total,
+        shipping_address=order_data.shipping_address,
+        shipping_city=order_data.shipping_city,
+        shipping_state=order_data.shipping_state,
+        shipping_postal_code=order_data.shipping_postal_code,
+        shipping_country=order_data.shipping_country,
+        payment_status="pending",
+        notes=order_data.notes,
+    )
+
+    # Add items and order to session
+    new_order.items = order_items
+    db.add(new_order)
+    db.commit()
+    db.refresh(new_order)
+
+    # Refresh products to get updated stock
+    for item in order_items:
+        db.refresh(item.product)
+
+    return OrderWithItemsInDB.from_orm(new_order)
+
+
+@router.get("/", response_model=OrderListResponse)
+async def list_orders(
+    search: OrderSearchParams = Depends(),
+    db: Session = Depends(get_db),
+):
+    """List orders with pagination, filtering, and sorting."""
+    # Build query
+    stmt = select(Order)
+    count_stmt = select(func.count()).select_from(Order)
+
+    # Apply filters
+    if search.query:
+        search_like = f"%{search.query}%"
+        stmt = stmt.where(Order.order_number.ilike(search_like))
+        count_stmt = count_stmt.where(Order.order_number.ilike(search_like))
+
+    if search.customer_id is not None:
+        stmt = stmt.where(Order.customer_id == search.customer_id)
+        count_stmt = count_stmt.where(Order.customer_id == search.customer_id)
+
+    if search.status:
+        stmt = stmt.where(Order.status == search.status)
+        count_stmt = count_stmt.where(Order.status == search.status)
+
+    if search.min_total is not None:
+        stmt = stmt.where(Order.total >= search.min_total)
+        count_stmt = count_stmt.where(Order.total >= search.min_total)
+
+    if search.max_total is not None:
+        stmt = stmt.where(Order.total <= search.max_total)
+        count_stmt = count_stmt.where(Order.total <= search.max_total)
+
+    if search.start_date:
+        try:
+            from datetime import datetime
+            start_dt = datetime.fromisoformat(search.start_date)
+            stmt = stmt.where(Order.created_at >= start_dt)
+            count_stmt = count_stmt.where(Order.created_at >= start_dt)
+        except ValueError:
+            pass
+
+    if search.end_date:
+        try:
+            from datetime import datetime
+            end_dt = datetime.fromisoformat(search.end_date)
+            stmt = stmt.where(Order.created_at <= end_dt)
+            count_stmt = count_stmt.where(Order.created_at <= end_dt)
+        except ValueError:
+            pass
+
+    # Apply sorting
+    sort_field = search.sort_by or "created_at"
+    sort_order = search.sort_order or "desc"
+
+    if sort_field == "order_number":
+        if sort_order == "desc":
+            stmt = stmt.order_by(Order.order_number.desc())
+        else:
+            stmt = stmt.order_by(Order.order_number.asc())
+    elif sort_field == "total":
+        if sort_order == "desc":
+            stmt = stmt.order_by(Order.total.desc())
+        else:
+            stmt = stmt.order_by(Order.total.asc())
+    elif sort_field == "created_at":
+        if sort_order == "desc":
+            stmt = stmt.order_by(Order.created_at.desc())
+        else:
+            stmt = stmt.order_by(Order.created_at.asc())
+
+    # Apply pagination
+    count = db.execute(count_stmt).scalar_one()
+    offset = (search.page - 1) * search.size
+    stmt = stmt.offset(offset).limit(search.size)
+
+    orders = db.execute(stmt).scalars().all()
+
+    # Convert to response format with items
+    orders_with_items = []
+    for order in orders:
+        # Get items for this order
+        items_stmt = select(OrderItem).where(OrderItem.order_id == order.id)
+        items_result = db.execute(items_stmt)
+        items = items_result.scalars().all()
+
+        orders_with_items.append(
+            OrderInDB(
+                id=order.id,
+                order_number=order.order_number,
+                customer_id=order.customer_id,
+                status=order.status,
+                subtotal=float(order.subtotal) if order.subtotal else 0.0,
+                tax=float(order.tax) if order.tax else 0.0,
+                total=float(order.total) if order.total else 0.0,
+                payment_status=order.payment_status,
+                created_at=order.created_at.isoformat() if order.created_at else "",
+                updated_at=order.updated_at.isoformat() if order.updated_at else "",
+            )
+        )
+
+    total_pages = (count + search.size - 1) // search.size if count > 0 else 0
+
+    return OrderListResponse(
+        orders=orders_with_items,
+        total=count,
+        page=search.page,
+        size=search.size,
+        pages=total_pages,
+    )
+
+
+@router.get("/{order_id}", response_model=OrderWithItemsInDB)
+async def get_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+):
+    """Get a specific order by ID."""
+    stmt = select(Order).where(Order.id == order_id)
+    result = db.execute(stmt)
+    order = result.scalar_one_or_none()
+
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Order with ID {order_id} not found",
+        )
+
+    # Get items for this order
+    items_stmt = select(OrderItem).where(OrderItem.order_id == order.id)
+    items_result = db.execute(items_stmt)
+    items = items_result.scalars().all()
+
+    return OrderWithItemsInDB(
+        id=order.id,
+        order_number=order.order_number,
+        customer_id=order.customer_id,
+        status=order.status,
+        subtotal=float(order.subtotal) if order.subtotal else 0.0,
+        tax=float(order.tax) if order.tax else 0.0,
+        total=float(order.total) if order.total else 0.0,
+        payment_status=order.payment_status,
+        items=[
+            {
+                "id": item.id,
+                "product_id": item.product_id,
+                "quantity": item.quantity,
+                "unit_price": float(item.unit_price) if item.unit_price else 0.0,
+                "total_price": float(item.total_price) if item.total_price else 0.0,
+            }
+            for item in items
+        ],
+        created_at=order.created_at,
+        updated_at=order.updated_at,
+    )
+
+
+@router.put("/{order_id}", response_model=OrderWithItemsInDB)
+async def update_order(
+    order_id: int,
+    order_data: OrderUpdate,
+    db: Session = Depends(get_db),
+):
+    """Update order information."""
+    stmt = select(Order).where(Order.id == order_id)
+    result = db.execute(stmt)
+    order = result.scalar_one_or_none()
+
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Order with ID {order_id} not found",
+        )
+
+    # Update fields if provided
+    update_data = order_data.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(order, field, value)
+
+    db.commit()
+    db.refresh(order)
+
+    return OrderWithItemsInDB.from_orm(order)
+
+
+@router.delete("/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_order(
+    order_id: int,
+    db: Session = Depends(get_db),
+):
+    """Delete an order."""
+    stmt = select(Order).where(Order.id == order_id)
+    result = db.execute(stmt)
+    order = result.scalar_one_or_none()
+
+    if not order:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Order with ID {order_id} not found",
+        )
+
+    db.delete(order)
+    db.commit()
+
+    return None

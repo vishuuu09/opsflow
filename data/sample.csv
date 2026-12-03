@@ -1,0 +1,6 @@
+name,email,phone,address,city,state,postal_code,country
+John Doe,john@example.com,+1-555-0123,123 Main St,Springfield,IL,62701,USA
+Jane Smith,jane@example.com,+1-555-0456,456 Oak Ave,Chesterfield,MO,63005,USA
+Bob Johnson,bob@example.com,+1-555-0789,789 Pine Rd,Sedalia,MO,65101,USA
+Alice Brown,alice@example.com,+1-555-0123,321 Elm St,St. Louis,MO,63105,USA
+,EMPTY_NAME@example.com,test@test.com,123 Test,Test City,CA,90210,USA
