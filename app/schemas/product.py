@@ -2,7 +2,8 @@
 
 from datetime import datetime
 from typing import Optional, List, Literal
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProductCreate(BaseModel):
@@ -20,16 +21,25 @@ class ProductCreate(BaseModel):
     dimensions: Optional[str] = Field(None, max_length=100)
     metadata: Optional[dict] = None
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
-                "name": "Widget Classic", "description": "The classic widget, our best seller",
-                "sku": "WIDGET-001", "price": 29.99, "cost_price": 12.50,
-                "stock_quantity": 100, "is_active": True, "is_featured": True,
-                "category": "Widgets", "supplier": "Acme Corp", "weight": "0.5 lb",
-                "dimensions": "10x5x2 cm", "metadata": {"color": "blue", "material": "plastic"},
+                "name": "Widget Classic",
+                "description": "The classic widget, our best seller",
+                "sku": "WIDGET-001",
+                "price": 29.99,
+                "cost_price": 12.50,
+                "stock_quantity": 100,
+                "is_active": True,
+                "is_featured": True,
+                "category": "Widgets",
+                "supplier": "Acme Corp",
+                "weight": "0.5 lb",
+                "dimensions": "10x5x2 cm",
+                "metadata": {"color": "blue", "material": "plastic"},
             }
         }
+    )
 
 
 class ProductUpdate(BaseModel):
@@ -65,8 +75,7 @@ class ProductInDB(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ProductResponse(BaseModel):
