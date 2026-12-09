@@ -78,6 +78,21 @@ The API routers are mounted under the `/v1` prefix:
 
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
+## API security
+
+- CORS is restricted to the origins listed in `BACKEND_CORS_ORIGINS` (default: `http://localhost:3000`). Requests from other browser origins are not granted cross-origin access.
+- The API allows only the required HTTP methods and headers; credentials are not enabled for cross-origin requests.
+- Responses include `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy` headers.
+
+Configure the allowed origins as a JSON array in your environment. For example, in Windows PowerShell:
+
+```powershell
+$env:BACKEND_CORS_ORIGINS = '["http://localhost:3000","https://your-frontend.example"]'
+uvicorn app.main:app --reload
+```
+
+Use only trusted frontend origins in production. Serve the API behind HTTPS at deployment; transport security headers such as HSTS should be configured at the HTTPS proxy or hosting platform.
+
 ## Application logging
 
 OpsFlow writes structured JSON logs to standard output by default. Each log entry includes a UTC timestamp, severity, logger name, message, and any structured fields such as request ID, HTTP method, path, status code, and request duration.
