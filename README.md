@@ -1,144 +1,105 @@
-# OpsFlow - Python-Based Operations & Data Processing Platform
+# OpsFlow — Operations & Data Processing Platform
 
-## Overview
-OpsFlow is a backend application that manages customers, products, and orders, processes bulk CSV datasets, validates records, detects duplicates, and generates operational reports. It demonstrates Python best practices including OOP design, RESTful API development, DSA implementations, and automated testing.
+OpsFlow is a Python backend project that combines a REST API for customer, product, and order operations with a CSV data-processing pipeline. It demonstrates layered application design, database-backed CRUD workflows, validation, duplicate detection, data transformation, reporting, and automated tests.
 
-## Technology Stack
+## Technology stack
+
 - Python 3.12
-- FastAPI
-- SQLAlchemy 2.x (SQLite / PostgreSQL)
-- Pydantic 2.x
-- Pytest
-- Git & GitHub
+- FastAPI and Pydantic
+- SQLAlchemy 2.x with SQLite
+- Pandas for CSV/data processing
+- Pytest and FastAPI TestClient
 - GitHub Actions
 
-## Project Structure
-```
+## Project structure
+
+```text
 opsflow/
 ├── app/
-│   ├── api/           # REST API routes (customers, products, orders, reports)
-│   ├── models/        # SQLAlchemy models (Customer, Product, Order, OrderItem)
-│   ├── schemas/       # Pydantic schemas for request/response validation
-│   ├── services/      # Business logic layer (customer_service, product_service)
-│   ├── repositories/  # Data access pattern (customer_repository, product_repository)
-│   ├── core/          # Configuration, database setup, dependencies
-│   └── main.py        # FastAPI application entry point
-│
-├── processing/
-│   ├── csv_reader.py  # CSV file reading and parsing
-│   ├── validator.py   # Data validation layer (Pydantic + custom business validation)
-│   ├── duplicate_detector.py  # DSA: Duplicate detection with hash maps, Bloom filter, fuzzy matching
-│   └── transformer.py # DSA: Transformer pipeline with Cleaners (trim, normalize, parse)
-│
-├── scripts/
-│   └── run_pipeline.py  # End-to-end CSV pipeline execution script
-│
-├── tests/
-│   ├── unit/          # Unit tests for DSA, validator, transformer (31 tests)
-│   └── integration/   # API integration tests using FastAPI TestClient
-│
+│   ├── api/             # Customer, product, order, and report endpoints
+│   ├── core/            # Settings and database session management
+│   ├── models/          # SQLAlchemy models
+│   ├── repositories/    # Database access layer
+│   ├── schemas/         # Pydantic request/response schemas
+│   ├── services/        # Business logic
+│   └── main.py          # FastAPI application
 ├── data/
-│   └── sample.csv     # Sample CSV data for pipeline processing
-│
-├── docs/
-│   ├── requirements.md
-│   ├── architecture.md
-│   └── api_documentation.md
-│
-├── .github/workflows/
-│   └── ci.yml         # GitHub Actions CI/CD workflow
-│
-├── requirements.txt   # Project dependencies
-└── .gitignore
+│   └── sample.csv
+├── processing/
+│   ├── csv_reader.py
+│   ├── duplicate_detector.py
+│   ├── transformer.py
+│   └── validator.py
+├── scripts/
+│   └── run_pipeline.py
+├── tests/
+│   ├── unit/
+│   └── integration/
+├── .github/workflows/ci.yml
+├── .gitignore
+└── requirements.txt
 ```
-
-## Development Roadmap
-1. ✅ Project setup and requirements
-2. ✅ Python OOP implementation (Customer, Product, Order models with encapsulation, properties, relationships)
-3. ✅ Database development (SQLite/PostgreSQL via SQLAlchemy 2.x, CRUD operations, relationships)
-4. ✅ REST API development (FastAPI endpoints with pagination, filtering, sorting, validation)
-5. ✅ Data processing engine (CSV pipeline, transformer with Cleaners, duplicate detection)
-6. ✅ Reporting and automation (Report API endpoints: sales summary, customer growth, product analytics, inventory alerts)
-7. ✅ Testing and debugging (31 unit tests + integration API tests, all passing)
-8. ✅ GitHub and CI/CD (GitHub Actions workflow configured)
 
 ## Prerequisites
-- Python 3.12
-- pip (Python package manager)
+
+- Python 3.12+
 - Git
 
-## Quick Start
-```bash
-# 1. Clone and set up
-git clone <repository-url>
-cd opsflow
-python -m venv venv
-.\venv\Scripts\activate
+## Run locally (Windows PowerShell)
 
-# 2. Install dependencies
+```powershell
+git clone https://github.com/vishuuu09/opsflow.git
+cd opsflow
+
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 
-# 3. Run the application
 uvicorn app.main:app --reload
-
-# 4. Access API at http://localhost:8000
-# 5. Access docs at http://localhost:8000/api/docs
 ```
 
-## API Endpoints
-### Customers
-- `GET /` - Root endpoint
-- `GET /health` - Health check
-- `POST /v1/customers/` - Create customer
-- `GET /v1/customers/` - List customers (with pagination & filtering)
-- `GET /v1/customers/{id}` - Get customer by ID
-- `PUT /v1/customers/{id}` - Update customer
-- `DELETE /v1/customers/{id}` - Delete customer
+Open the interactive API documentation at [http://127.0.0.1:8000/api/docs](http://127.0.0.1:8000/api/docs).
 
-### Products
-- (Endpoints available via API docs)
+The default database URL is `sqlite:///./opsflow.db`. Set `DATABASE_URL` in the environment to use a different SQLAlchemy-supported database URL.
 
-### Orders
-- (Endpoints available via API docs)
+## API overview
 
-### Reports
-- `GET /v1/reports/sales/summary` - Sales summary report
-- `GET /v1/reports/customers/growth` - Customer growth report
-- `GET /v1/reports/products/analytics` - Product analytics
-- `GET /v1/reports/inventory/alerts` - Low stock alerts
-- `GET /v1/reports/orders/timeline` - Order timeline
+The API routers are mounted under the `/v1` prefix:
 
-## CSV Pipeline Processing
-The data processing engine handles CSV import with the following steps:
-1. **CSV Reading**: Read rows from sample.csv
-2. **Customer Parsing**: Parse customer records, reject invalid/empty names
-3. **Product Parsing**: Parse product records with price/stock validation
-4. **Duplicate Detection**: Detect exact email duplicates and fuzzy name matches
-5. **Data Transformation**: Apply Cleaners pipeline (trim_strings, empty_to_none, normalize_name_case, normalize_phone, parse_bool_fields, parse_float_fields, parse_int_fields)
+| Area | Endpoint examples |
+|---|---|
+| Customers | `/v1/customers/` |
+| Products | `/v1/products/` |
+| Orders | `/v1/orders/` |
+| Reports | `/v1/reports/` |
+| Health | `/health` |
 
-Sample output:
-- CSV reading: 5 rows processed
-- Customer parsing: Empty-name records rejected
-- Product parsing: Invalid price/stock records rejected
-- Duplicate detection: 1 email duplicate + 1 name fuzzy duplicate found
-- Data transformer: String trimming, empty-to-None conversion, bool/int/float parsing successful
+See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
-## Testing
-All tests can be run with:
-```bash
-python -m pytest tests/ -x --no-cov
+## CSV processing pipeline
+
+The `processing/` package contains reusable components for reading CSV input, validating customer/product/order data, detecting duplicates, and transforming raw values. The duplicate detector includes hash-based exact matching, a Bloom filter pre-check, and fuzzy name matching. The transformer supports reusable cleaning steps such as trimming strings, normalizing names and phone numbers, and parsing boolean, integer, and floating-point fields.
+
+Run the sample pipeline with:
+
+```powershell
+python scripts/run_pipeline.py
 ```
 
-Unit tests cover:
-- Duplicate detection DSA (8 tests): normalize_text, normalize_email, detect_duplicates_exact, detect_duplicates_by_email, detect_duplicates_fuzzy_name, BloomFilter, DuplicateMatch, group_duplicate_clusters
-- Validator (10 tests): customer/product/order data validation, ValidationResult errors/warnings, to_dict method
-- Transformer (13 tests): add_step, transform, Cleaners methods (trim_strings, empty_to_none, normalize_name_case, normalize_phone, parse_bool_fields, parse_float_fields, parse_int_fields), pipeline tests for customer/product/order
+## Tests
 
-Integration tests cover all Customer API endpoints: root, health, create (with duplicate email test), list, get, update, delete (verify 404 after delete).
+Run the complete test suite from the repository root:
 
-## CI/CD
-GitHub Actions workflow (.github/workflows/ci.yml) runs:
-- Python test suite on every push/PR
-- Dependency installation
-- Application build verification
-- Deployment on main branch push
+```powershell
+python -m pytest tests/ -q
+```
+
+## Continuous integration
+
+GitHub Actions installs the pinned dependencies, runs the test suite, and verifies that the FastAPI application imports successfully on pushes to the default development branches and pull requests targeting them.
+
+## Repository hygiene
+
+Local virtual environments, SQLite database files, Python bytecode, test caches, and local environment files are excluded through `.gitignore`. Create your own virtual environment locally; do not commit it.
