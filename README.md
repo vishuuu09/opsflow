@@ -78,6 +78,23 @@ The API routers are mounted under the `/v1` prefix:
 
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
+## Application logging
+
+OpsFlow writes structured JSON logs to standard output by default. Each log entry includes a UTC timestamp, severity, logger name, message, and any structured fields such as request ID, HTTP method, path, status code, and request duration.
+
+Configure logging with environment variables:
+
+- `LOG_LEVEL`: `DEBUG`, `INFO`, `WARNING`, `ERROR`, or `CRITICAL` (default: `INFO`).
+- `LOG_FORMAT`: `json` or `text` (default: `json`). Use `text` for human-readable local development output.
+
+For example, in Windows PowerShell:
+
+```powershell
+$env:LOG_LEVEL = "DEBUG"
+$env:LOG_FORMAT = "json"
+uvicorn app.main:app --reload
+```
+
 ## Health and readiness checks
 
 - `GET /health` and `GET /health/live` report whether the API process is alive. These endpoints do not depend on the database.
