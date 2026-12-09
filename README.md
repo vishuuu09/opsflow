@@ -15,6 +15,9 @@ OpsFlow is a Python backend project that combines a REST API for customer, produ
 
 ```text
 opsflow/
+├── alembic/
+│   └── versions/        # Versioned database migrations
+├── alembic.ini          # Alembic configuration
 ├── app/
 │   ├── api/             # Customer, product, order, and report endpoints
 │   ├── core/            # Settings and database session management
@@ -121,6 +124,12 @@ Configure the pool with environment variables:
 
 The request-scoped database dependency rolls back the active transaction when an exception escapes a request and always closes the session. Successful write endpoints remain responsible for explicitly committing their changes.
 
+## Authentication and production limitations
+
+The current API does **not** implement authentication or role-based authorization. CORS restrictions and rate limiting are not substitutes for access control. Do not expose this API to the public internet or use it with real customer data until authentication, authorization, and appropriate operational controls are implemented.
+
+The in-process rate limiter is suitable only for a single application process. Use a shared store such as Redis for multiple workers or instances. Deploy behind HTTPS, restrict database network access, store secrets outside source control, and establish tested backup and restore procedures before handling production data.
+
 ## API security
 
 - CORS is restricted to the origins listed in `BACKEND_CORS_ORIGINS` (default: `http://localhost:3000`). Requests from other browser origins are not granted cross-origin access.
@@ -175,6 +184,8 @@ Run the complete test suite from the repository root:
 ```powershell
 python -m pytest tests/ -q
 ```
+
+The test configuration forces the application test engine to use an in-memory SQLite database. Tests must not connect to or modify the database configured in a developer's `.env` file. Migration tests create separate temporary databases.
 
 ## Continuous integration
 
