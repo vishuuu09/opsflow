@@ -1,7 +1,16 @@
 """Main application entry point for OpsFlow."""
 
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="OpsFlow API",
@@ -10,6 +19,70 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
 )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    """Return HTTP errors in a consistent API envelope."""
+    detail = exc.detail
+    message = detail if isinstance(detail, str) else "The request could not be completed."
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": {
+                "code": f"HTTP_{exc.status_code}",
+                "message": message,
+                "details": jsonable_encoder(detail) if not isinstance(detail, str) else None,
+            }
+        },
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Return request validation errors without exposing internal exception data."""
+    errors = [
+        {
+            "location": error.get("loc", []),
+            "message": error.get("msg", "Invalid value"),
+            "type": error.get("type", "value_error"),
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "message": "Request validation failed",
+                "details": jsonable_encoder(errors),
+            }
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_exception_handler(
+    request: Request, exc: Exception
+) -> JSONResponse:
+    """Log unexpected failures and return a safe generic server error."""
+    logger.exception("Unhandled API exception", exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "error": {
+                "code": "INTERNAL_SERVER_ERROR",
+                "message": "An unexpected error occurred.",
+                "details": None,
+            }
+        },
+    )
+
 
 # Root endpoint
 @app.get("/", tags=["root"])
@@ -21,14 +94,16 @@ async def root():
         "docs": "/api/docs",
     }
 
+
 # Health check
 @app.get("/health", tags=["root"])
 async def health_check():
     """Health check endpoint."""
     return {"status": "healthy"}
 
+
 # Include API routers
-from app.api import customers, products, orders, reports  # noqa: F401
+from app.api import customers, products, orders, reports  # noqa: E402,F401
 
 app.include_router(customers.router)
 app.include_router(products.router)
