@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, func, update
 
 from app.core.database import get_db
+from app.core.security import authorize_api_request
 from app.models.customer import Customer
 from app.models.order import Order, OrderItem
 from app.models.product import Product
@@ -21,7 +22,7 @@ from app.schemas.order import (
 )
 
 
-router = APIRouter(prefix="/v1/orders", tags=["Orders"])
+router = APIRouter(prefix="/v1/orders", tags=["Orders"], dependencies=[Depends(authorize_api_request)])
 
 
 def _locked_products_statement(product_ids):
