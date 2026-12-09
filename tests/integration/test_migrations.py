@@ -1,4 +1,4 @@
-""""Integration tests for Alembic database migrations."""
+"""Integration tests for Alembic database migrations."""
 
 from alembic import command
 from alembic.config import Config
