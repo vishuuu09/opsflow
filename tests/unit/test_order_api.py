@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 
-from app.api.orders import create_order, _locked_products_statement
+from app.api.orders import create_order, _locked_products_statement, _decrement_inventory
 from app.models.customer import Customer
 from app.models.product import Product
 from app.schemas.order import OrderCreate, OrderItemCreate
@@ -89,3 +89,47 @@ def test_order_inventory_query_locks_rows_in_stable_order():
 
     assert "FOR UPDATE" in compiled
     assert "ORDER BY products.id" in compiled
+
+
+
+def test_inventory_decrement_is_atomic_and_never_goes_negative(db_session):
+    customer, product = _create_customer_and_product(db_session, stock_quantity=5)
+
+    _decrement_inventory(db_session, {product.id: 3})
+    db_session.refresh(product)
+
+    assert product.stock_quantity == 2
+
+
+def test_inventory_decrement_rejects_stale_stock_and_preserves_quantity(db_session):
+    customer, product = _create_customer_and_product(db_session, stock_quantity=2)
+
+    with pytest.raises(HTTPException) as exc_info:
+        _decrement_inventory(db_session, {product.id: 3})
+
+    assert exc_info.value.status_code == 400
+    assert "available: 2" in exc_info.value.detail
+    db_session.refresh(product)
+    assert product.stock_quantity == 2
+
+
+def test_inventory_decrement_rolls_back_earlier_product_updates_on_failure(db_session):
+    customer = Customer(name="Atomic Customer", email="atomic-order@example.com")
+    first = Product(
+        name="First Product", sku="ATOMIC-001", price=10.0,
+        stock_quantity=5, is_active=True,
+    )
+    second = Product(
+        name="Second Product", sku="ATOMIC-002", price=10.0,
+        stock_quantity=1, is_active=True,
+    )
+    db_session.add_all([customer, first, second])
+    db_session.flush()
+
+    with pytest.raises(HTTPException):
+        _decrement_inventory(db_session, {first.id: 2, second.id: 3})
+
+    db_session.refresh(first)
+    db_session.refresh(second)
+    assert first.stock_quantity == 5
+    assert second.stock_quantity == 1
