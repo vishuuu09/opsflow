@@ -6,7 +6,7 @@ from sqlalchemy import select, func
 
 from app.core.database import get_db
 from app.models.customer import Customer
-from app.models.order import Order
+from app.models.order import Order, OrderItem
 from app.models.product import Product
 from app.schemas.order import (
     OrderCreate,
