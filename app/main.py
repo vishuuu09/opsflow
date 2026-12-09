@@ -172,6 +172,11 @@ async def root():
 
 # Health and readiness checks
 @app.get("/health", tags=["root"])
+async def health_check():
+    """Legacy health endpoint retained for backward compatibility."""
+    return {"status": "healthy"}
+
+
 @app.get("/health/live", tags=["root"])
 async def liveness_check():
     """Confirm that the API process is running."""
