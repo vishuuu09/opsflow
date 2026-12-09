@@ -3,12 +3,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
-from typing import List
-from datetime import datetime
 
 from app.core.database import get_db
 from app.models.customer import Customer
-from app.models.order import Order, OrderItem
+from app.models.order import Order
 from app.models.product import Product
 from app.schemas.order import (
     OrderCreate,
@@ -226,28 +224,23 @@ async def list_orders(
 
     orders = db.execute(stmt).scalars().all()
 
-    # Convert to response format with items
-    orders_with_items = []
-    for order in orders:
-        # Get items for this order
-        items_stmt = select(OrderItem).where(OrderItem.order_id == order.id)
-        items_result = db.execute(items_stmt)
-        items = items_result.scalars().all()
-
-        orders_with_items.append(
-            OrderInDB(
-                id=order.id,
-                order_number=order.order_number,
-                customer_id=order.customer_id,
-                status=order.status,
-                subtotal=float(order.subtotal) if order.subtotal else 0.0,
-                tax=float(order.tax) if order.tax else 0.0,
-                total=float(order.total) if order.total else 0.0,
-                payment_status=order.payment_status,
-                created_at=order.created_at.isoformat() if order.created_at else "",
-                updated_at=order.updated_at.isoformat() if order.updated_at else "",
-            )
+    # The list response contains order summaries, not line items. Avoid
+    # issuing one unused order_items query for every order on the page.
+    orders_with_items = [
+        OrderInDB(
+            id=order.id,
+            order_number=order.order_number,
+            customer_id=order.customer_id,
+            status=order.status,
+            subtotal=float(order.subtotal) if order.subtotal else 0.0,
+            tax=float(order.tax) if order.tax else 0.0,
+            total=float(order.total) if order.total else 0.0,
+            payment_status=order.payment_status,
+            created_at=order.created_at,
+            updated_at=order.updated_at,
         )
+        for order in orders
+    ]
 
     total_pages = (count + search.size - 1) // search.size if count > 0 else 0
 
