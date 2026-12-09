@@ -39,17 +39,6 @@ async def request_logging_middleware(request: Request, call_next):
         status_code = response.status_code
         response.headers["X-Request-ID"] = request_id
         return response
-    except Exception:
-        logger.exception(
-            "Request failed",
-            extra={
-                "request_id": request_id,
-                "method": request.method,
-                "path": request.url.path,
-                "status_code": status_code,
-            },
-        )
-        raise
     finally:
         duration_ms = (time.perf_counter() - started_at) * 1000
         logger.info(
