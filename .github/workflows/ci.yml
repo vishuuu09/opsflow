@@ -1,4 +1,4 @@
-name: OpsFlow CI/CD
+name: OpsFlow CI
 
 on:
   push:
@@ -6,76 +6,33 @@ on:
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run test suite
         env:
-          POSTGRES_USER: opsflow
-          POSTGRES_PASSWORD: opsflow
-          POSTGRES_DB: opsflow
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd="pg_isready -U opsflow -d opsflow"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
+          DATABASE_URL: sqlite:///./opsflow_test.db
+        run: python -m pytest tests/ -q
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -m pip upgrade pip
-          pip install -r requirements.txt
-
-      - name: Set up environment variables
-        run: |
-          echo "DATABASE_URL=postgresql://opsflow:opsflow@localhost:5432/opsflow" > .env
-          echo "SECRET_KEY=opsflow-secret-key-dev" >> .env
-
-      - name: Run migrations and tests
-        run: |
-          python -m pytest tests/ -x --no-cov
-
-  build:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install dependencies
-        run: |
-          python -m pip upgrade pip
-          pip install -r requirements.txt
-
-      - name: Build application
-        run: |
-          python -c "from app.main import app; print('App builds successfully')"
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    if: branch == 'main'
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Deploy to hosting
-        run: |
-          echo "Deploying OpsFlow to production..."
-          # Add deployment steps here
+      - name: Verify application imports
+        env:
+          DATABASE_URL: sqlite:///./opsflow_test.db
+        run: python -c "from app.main import app; print(f'{app.title} loaded successfully')"
