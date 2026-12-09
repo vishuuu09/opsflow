@@ -1,8 +1,8 @@
 """Pydantic schemas for Order."""
 
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, EmailStr, Json
+from typing import Literal, Optional, List
+from pydantic import BaseModel, Field
 
 
 class OrderItemCreate(BaseModel):
@@ -136,7 +136,7 @@ class OrderWithItemsInDB(BaseModel):
     tax: float
     total: float
     payment_status: str
-    items: List[OrderItemInDB] = []
+    items: List[OrderItemInDB] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -199,7 +199,7 @@ class OrderSearchParams(BaseModel):
         None, max_length=50, description="Search query for order number"
     )
     customer_id: Optional[int] = Field(
-        None, description="Filter by customer ID"
+        None, ge=1, description="Filter by customer ID"
     )
     status: Optional[str] = Field(
         None, description="Filter by order status"
@@ -210,16 +210,16 @@ class OrderSearchParams(BaseModel):
     max_total: Optional[float] = Field(
         None, ge=0, description="Maximum total filter"
     )
-    start_date: Optional[str] = Field(
-        None, description="Start date filter (ISO format)"
+    start_date: Optional[datetime] = Field(
+        None, description="Start date filter (ISO 8601 datetime)"
     )
-    end_date: Optional[str] = Field(
-        None, description="End date filter (ISO format)"
+    end_date: Optional[datetime] = Field(
+        None, description="End date filter (ISO 8601 datetime)"
     )
-    sort_by: Optional[str] = Field(
+    sort_by: Optional[Literal["order_number", "created_at", "total"]] = Field(
         None, description="Sort field (order_number, created_at, total)"
     )
-    sort_order: Optional[str] = Field(
+    sort_order: Literal["asc", "desc"] = Field(
         "desc", description="Sort order (asc or desc)"
     )
     page: int = Field(1, ge=1, description="Page number")
