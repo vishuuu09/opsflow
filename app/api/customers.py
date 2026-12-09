@@ -1,9 +1,9 @@
 """Customer API routes for OpsFlow."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
-from typing import List, Optional
+from typing import Optional
 
 from app.core.database import get_db
 from app.models.customer import Customer
@@ -62,16 +62,12 @@ async def create_customer(
 
 @router.get("/", response_model=CustomerListResponse)
 async def list_customers(
-    page: int = 1,
-    size: int = 50,
+    page: int = Query(1, ge=1),
+    size: int = Query(50, ge=1, le=1000),
     is_active: Optional[bool] = None,
     db: Session = Depends(get_db),
 ):
     """List customers with pagination and filtering."""
-    from app.core.config import Settings
-
-    settings = Settings()
-
     # Build query
     stmt = select(Customer)
     if is_active is not None:
