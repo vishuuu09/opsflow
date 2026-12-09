@@ -158,9 +158,9 @@ async def create_order(
 
     # Generate order number
     from uuid import uuid4
-    from datetime import datetime
+    from datetime import datetime, timezone
 
-    order_number = f"ORD-{datetime.utcnow().strftime('%Y%m%d')}-{str(uuid4())[:8].upper()}"
+    order_number = f"ORD-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{str(uuid4())[:8].upper()}"
 
     # Create the order
     new_order = Order(
