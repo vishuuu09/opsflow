@@ -184,7 +184,7 @@ async def create_order(
     db.commit()
     db.refresh(new_order)
 
-    return OrderWithItemsInDB.from_orm(new_order)
+    return OrderWithItemsInDB.model_validate(new_order)
 
 @router.get("/", response_model=OrderListResponse)
 async def list_orders(
@@ -373,7 +373,7 @@ async def update_order(
     db.commit()
     db.refresh(order)
 
-    return OrderWithItemsInDB.from_orm(order)
+    return OrderWithItemsInDB.model_validate(order)
 
 
 @router.delete("/{order_id}", status_code=status.HTTP_204_NO_CONTENT)
