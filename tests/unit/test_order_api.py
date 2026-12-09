@@ -63,3 +63,17 @@ def test_order_accepts_duplicate_lines_when_combined_quantity_is_in_stock(db_ses
     assert [item.quantity for item in response.items] == [2, 3]
     assert response.subtotal == pytest.approx(62.5)
     assert response.total == pytest.approx(68.75)
+
+
+def test_order_table_declares_indexes_for_common_list_queries():
+    """Keep indexes aligned with customer/status/date and total order queries."""
+    from app.models.order import Order
+
+    indexes = {
+        index.name: tuple(column.name for column in index.columns)
+        for index in Order.__table__.indexes
+    }
+
+    assert indexes["ix_orders_customer_created"] == ("customer_id", "created_at")
+    assert indexes["ix_orders_status_created"] == ("status", "created_at")
+    assert indexes["ix_orders_total"] == ("total",)
