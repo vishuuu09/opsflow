@@ -10,7 +10,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.core.config import settings
+from app.core.rate_limiter import RateLimiter
+
 logger = logging.getLogger(__name__)
+rate_limiter = RateLimiter(
+    limit=settings.RATE_LIMIT_REQUESTS,
+    window_seconds=settings.RATE_LIMIT_WINDOW_SECONDS,
+)
 
 app = FastAPI(
     title="OpsFlow API",
@@ -34,10 +41,36 @@ async def request_logging_middleware(request: Request, call_next):
     started_at = time.perf_counter()
     status_code = 500
 
+    client_key = request.client.host if request.client else "unknown"
+    allowed, remaining, retry_after = rate_limiter.check(client_key)
+
     try:
+        if not allowed:
+            status_code = 429
+            response = JSONResponse(
+                status_code=429,
+                content={
+                    "error": {
+                        "code": "RATE_LIMIT_EXCEEDED",
+                        "message": "Too many requests. Please try again later.",
+                        "details": None,
+                    },
+                    "request_id": request_id,
+                },
+                headers={
+                    "Retry-After": str(retry_after),
+                    "X-Request-ID": request_id,
+                    "X-RateLimit-Limit": str(rate_limiter.limit),
+                    "X-RateLimit-Remaining": "0",
+                },
+            )
+            return response
+
         response = await call_next(request)
         status_code = response.status_code
         response.headers["X-Request-ID"] = request_id
+        response.headers["X-RateLimit-Limit"] = str(rate_limiter.limit)
+        response.headers["X-RateLimit-Remaining"] = str(remaining)
         return response
     finally:
         duration_ms = (time.perf_counter() - started_at) * 1000
