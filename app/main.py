@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
@@ -30,6 +31,24 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
 )
+
+# Only explicitly configured browser origins may access the API.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.BACKEND_CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+)
+
+
+def _apply_security_headers(response):
+    """Add baseline browser security headers to every API response."""
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
 
 
 @app.middleware("http")
@@ -68,14 +87,14 @@ async def request_logging_middleware(request: Request, call_next):
                     "X-RateLimit-Remaining": "0",
                 },
             )
-            return response
+            return _apply_security_headers(response)
 
         response = await call_next(request)
         status_code = response.status_code
         response.headers["X-Request-ID"] = request_id
         response.headers["X-RateLimit-Limit"] = str(rate_limiter.limit)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
-        return response
+        return _apply_security_headers(response)
     finally:
         duration_ms = (time.perf_counter() - started_at) * 1000
         logger.info(
