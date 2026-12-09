@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "OpsFlow"
     RATE_LIMIT_REQUESTS: int = Field(default=120, ge=1)
     RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, ge=1)
+    LOG_LEVEL: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
+    LOG_FORMAT: str = Field(default="json", pattern="^(json|text)$")
 
     # CORS
     BACKEND_CORS_ORIGINS: List[str] = Field(default_factory=lambda: ["http://localhost:3000"])
