@@ -24,6 +24,16 @@ from app.schemas.order import (
 router = APIRouter(prefix="/v1/orders", tags=["Orders"])
 
 
+def _locked_products_statement(product_ids):
+    """Lock inventory rows in a stable order to reduce concurrent overselling."""
+    return (
+        select(Product)
+        .where(Product.id.in_(product_ids))
+        .order_by(Product.id)
+        .with_for_update()
+    )
+
+
 @router.post(
     "/", response_model=OrderWithItemsInDB, status_code=status.HTTP_201_CREATED
 )
@@ -51,7 +61,7 @@ async def create_order(
         )
 
     products = db.execute(
-        select(Product).where(Product.id.in_(requested_quantities))
+        _locked_products_statement(requested_quantities)
     ).scalars().all()
     products_by_id = {product.id: product for product in products}
 
