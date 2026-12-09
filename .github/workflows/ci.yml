@@ -27,6 +27,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Verify database migrations
+        env:
+          DATABASE_URL: sqlite:///./opsflow_migration_ci.db
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+          alembic upgrade head
+
       - name: Run test suite
         env:
           DATABASE_URL: sqlite:///./opsflow_test.db
