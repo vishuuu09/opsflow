@@ -35,61 +35,72 @@ async def create_order(
     """Create a new order."""
     # Validate customer exists
     customer_stmt = select(Customer).where(Customer.id == order_data.customer_id)
-    customer_result = db.execute(customer_stmt)
-    customer = customer_result.scalar_one_or_none()
+    customer = db.execute(customer_stmt).scalar_one_or_none()
 
-    if not customer:
+    if customer is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Customer with ID {order_data.customer_id} not found",
         )
 
-    # Validate products and calculate totals
-    subtotal = 0.0
-    order_items = []
-
+    # Aggregate quantities before checking stock. A product can appear on
+    # multiple order lines, so checking each line independently can oversell.
+    requested_quantities = {}
     for item_data in order_data.items:
-        # Check product exists and has sufficient stock
-        product_stmt = select(Product).where(Product.id == item_data.product_id)
-        product_result = db.execute(product_stmt)
-        product = product_result.scalar_one_or_none()
+        requested_quantities[item_data.product_id] = (
+            requested_quantities.get(item_data.product_id, 0) + item_data.quantity
+        )
 
-        if not product:
+    products = db.execute(
+        select(Product).where(Product.id.in_(requested_quantities))
+    ).scalars().all()
+    products_by_id = {product.id: product for product in products}
+
+    # Validate every requested product before changing any inventory.
+    for product_id, requested_quantity in requested_quantities.items():
+        product = products_by_id.get(product_id)
+        if product is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Product with ID {item_data.product_id} not found",
+                detail=f"Product with ID {product_id} not found",
             )
 
         if not product.is_active:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Product with ID {item_data.product_id} is not active",
+                detail=f"Product with ID {product_id} is not active",
             )
 
-        if product.stock_quantity < item_data.quantity:
+        if product.stock_quantity < requested_quantity:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Product with ID {item_data.product_id} has insufficient stock "
-                       f"(available: {product.stock_quantity}, requested: {item_data.quantity})",
+                detail=(
+                    f"Product with ID {product_id} has insufficient stock "
+                    f"(available: {product.stock_quantity}, "
+                    f"requested: {requested_quantity})"
+                ),
             )
 
-        # Calculate item price
+    # Preserve individual order lines and their prices.
+    subtotal = 0.0
+    order_items = []
+    for item_data in order_data.items:
+        product = products_by_id[item_data.product_id]
         unit_price = float(product.price)
         item_total = unit_price * item_data.quantity
-
-        # Create order item
-        order_item = OrderItem(
-            product_id=item_data.product_id,
-            quantity=item_data.quantity,
-            unit_price=unit_price,
-            total_price=item_total,
+        subtotal += item_total
+        order_items.append(
+            OrderItem(
+                product_id=item_data.product_id,
+                quantity=item_data.quantity,
+                unit_price=unit_price,
+                total_price=item_total,
+            )
         )
 
-        # Reduce product stock
-        product.stock_quantity -= item_data.quantity
-
-        subtotal += item_total
-        order_items.append(order_item)
+    # Reduce inventory only after all requested quantities have passed checks.
+    for product_id, requested_quantity in requested_quantities.items():
+        products_by_id[product_id].stock_quantity -= requested_quantity
 
     # Calculate tax (simple 10% tax for now)
     tax_rate = 0.10
@@ -119,18 +130,12 @@ async def create_order(
         notes=order_data.notes,
     )
 
-    # Add items and order to session
     new_order.items = order_items
     db.add(new_order)
     db.commit()
     db.refresh(new_order)
 
-    # Refresh products to get updated stock
-    for item in order_items:
-        db.refresh(item.product)
-
     return OrderWithItemsInDB.from_orm(new_order)
-
 
 @router.get("/", response_model=OrderListResponse)
 async def list_orders(
