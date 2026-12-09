@@ -78,6 +78,33 @@ The API routers are mounted under the `/v1` prefix:
 
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
+## Database migrations
+
+OpsFlow uses Alembic to track database schema changes. The initial migration creates the customers, products, orders, and order-items tables, including their indexes and foreign keys.
+
+Apply all pending migrations:
+
+```powershell
+alembic upgrade head
+```
+
+Create a migration after changing SQLAlchemy models:
+
+```powershell
+alembic revision --autogenerate -m "describe the schema change"
+```
+
+Review every generated migration before applying it. Autogeneration is a starting point, not a substitute for checking data-preserving upgrade and downgrade operations.
+
+Other useful commands:
+
+- `alembic current`: show the database's applied revision.
+- `alembic history`: list available revisions.
+- `alembic downgrade -1`: revert one revision.
+- `alembic check`: detect schema differences between the database and SQLAlchemy metadata.
+
+Set `DATABASE_URL` to select the target database. Back up production data before applying migrations. For an existing database whose schema was created outside Alembic, compare it with the initial migration before adopting migration tracking; do not blindly run the initial create-table migration against existing tables.
+
 ## Database pooling and transactions
 Order creation locks selected inventory rows with `SELECT ... FOR UPDATE` on databases that support row-level locking, in ascending product ID order to reduce deadlock risk. It also decrements stock using conditional SQL updates (`stock_quantity >= requested_quantity`) rather than relying only on values read earlier. This protects the stock constraint even on SQLite, where row-level `FOR UPDATE` is not implemented. PostgreSQL remains the recommended production database for higher-concurrency workloads.
 
