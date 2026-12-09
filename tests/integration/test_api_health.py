@@ -6,14 +6,18 @@ from app.core import database
 from app.main import app
 
 
-def test_liveness_endpoints_report_alive():
-    client = TestClient(app)
+def test_legacy_health_endpoint_remains_compatible():
+    response = TestClient(app).get("/health")
 
-    for path in ("/health", "/health/live"):
-        response = client.get(path)
+    assert response.status_code == 200
+    assert response.json() == {"status": "healthy"}
 
-        assert response.status_code == 200
-        assert response.json() == {"status": "alive"}
+
+def test_liveness_endpoint_reports_alive():
+    response = TestClient(app).get("/health/live")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "alive"}
 
 
 def test_readiness_endpoint_confirms_database_connection():
