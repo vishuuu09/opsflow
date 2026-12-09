@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field, EmailStr, Json
+from pydantic import BaseModel, Field
 
 
 class ProductCreate(BaseModel):
@@ -18,10 +18,10 @@ class ProductCreate(BaseModel):
     supplier: Optional[str] = Field(None, max_length=200)
     weight: Optional[str] = Field(None, max_length=50)
     dimensions: Optional[str] = Field(None, max_length=100)
-    metadata: Optional[Json] = None
+    metadata: Optional[dict] = None
 
     class Config:
-        schema_extra = {
+        json_schema_extra = {
             "example": {
                 "name": "Widget Classic", "description": "The classic widget, our best seller",
                 "sku": "WIDGET-001", "price": 29.99, "cost_price": 12.50,
@@ -44,7 +44,7 @@ class ProductUpdate(BaseModel):
     supplier: Optional[str] = Field(None, max_length=200)
     weight: Optional[str] = Field(None, max_length=50)
     dimensions: Optional[str] = Field(None, max_length=100)
-    metadata: Optional[Json] = None
+    metadata: Optional[dict] = None
 
 
 class ProductInDB(BaseModel):
@@ -61,7 +61,7 @@ class ProductInDB(BaseModel):
     supplier: Optional[str] = None
     weight: Optional[str] = None
     dimensions: Optional[str] = None
-    metadata: Optional[dict] = None
+    metadata: Optional[dict] = Field(default=None, validation_alias="product_metadata")
     created_at: datetime
     updated_at: datetime
 
