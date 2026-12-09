@@ -74,9 +74,14 @@ The API routers are mounted under the `/v1` prefix:
 | Products | `/v1/products/` |
 | Orders | `/v1/orders/` |
 | Reports | `/v1/reports/` |
-| Health | `/health` |
+| Health | `/health`, `/health/live`, `/health/ready` |
 
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
+
+## Health and readiness checks
+
+- `GET /health` and `GET /health/live` report whether the API process is alive. These endpoints do not depend on the database.
+- `GET /health/ready` executes a lightweight `SELECT 1` against the configured database. It returns HTTP 200 when the database is reachable and HTTP 503 when it is unavailable.
 
 ## CSV processing pipeline
 
