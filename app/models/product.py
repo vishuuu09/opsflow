@@ -43,7 +43,8 @@ class Product(Base):
 
     @property
     def formatted_price(self) -> str:
-        return f"${this.price:.2f}"
+        """Return the product price as a currency string."""
+        return f"${self.price:.2f}"
 
     @property
     def is_in_stock(self) -> bool:
