@@ -343,6 +343,23 @@ class CsvImporter:
         self.db = db_session
         self.results = CsvImportResult()
 
+    def _start_import(self) -> None:
+        """Start a fresh result summary for each import operation."""
+        self.results = CsvImportResult()
+
+    def _commit_import(self) -> None:
+        """Commit the import, or report a full rollback accurately."""
+        try:
+            self.db.commit()
+        except Exception as exc:
+            self.db.rollback()
+            self.results.created_customers = 0
+            self.results.created_products = 0
+            self.results.created_orders = 0
+            self.results.successful_rows = 0
+            self.results.failed_rows = self.results.total_rows
+            self.results.errors.append(f"Commit failed; all rows rolled back: {exc}")
+
     def import_customers(self, file_path: str) -> CsvImportResult:
         """Import customers from CSV file.
 
@@ -352,6 +369,7 @@ class CsvImporter:
         Returns:
             CsvImportResult with import statistics
         """
+        self._start_import()
         rows = CsvReader.read_file(file_path)
         self.results.total_rows = len(rows)
 
@@ -414,12 +432,7 @@ class CsvImporter:
                     f"Row {row_info['index']}: {parse_result.error}"
                 )
 
-        try:
-            self.db.commit()
-        except Exception as e:
-            self.db.rollback()
-            self.results.errors.append(f"Commit error: {str(e)}")
-
+        self._commit_import()
         return self.results
 
     def import_products(self, file_path: str) -> CsvImportResult:
@@ -497,12 +510,7 @@ class CsvImporter:
                     f"Row {row_info['index']}: {parse_result.error}"
                 )
 
-        try:
-            self.db.commit()
-        except Exception as e:
-            self.db.rollback()
-            self.results.errors.append(f"Commit error: {str(e)}")
-
+        self._commit_import()
         return self.results
 
     def import_orders(self, file_path: str,
@@ -647,10 +655,5 @@ class CsvImporter:
                     f"Row {row_info['index']}: {parse_result.error}"
                 )
 
-        try:
-            self.db.commit()
-        except Exception as e:
-            self.db.rollback()
-            self.results.errors.append(f"Commit error: {str(e)}")
-
+        self._commit_import()
         return self.results
