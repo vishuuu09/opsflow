@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 
-from app.api.orders import create_order
+from app.api.orders import create_order, _locked_products_statement
 from app.models.customer import Customer
 from app.models.product import Product
 from app.schemas.order import OrderCreate, OrderItemCreate
@@ -77,3 +77,15 @@ def test_order_table_declares_indexes_for_common_list_queries():
     assert indexes["ix_orders_customer_created"] == ("customer_id", "created_at")
     assert indexes["ix_orders_status_created"] == ("status", "created_at")
     assert indexes["ix_orders_total"] == ("total",)
+
+
+
+def test_order_inventory_query_locks_rows_in_stable_order():
+    """PostgreSQL order creation should lock inventory rows consistently."""
+    from sqlalchemy.dialects import postgresql
+
+    statement = _locked_products_statement([9, 2, 5])
+    compiled = str(statement.compile(dialect=postgresql.dialect()))
+
+    assert "FOR UPDATE" in compiled
+    assert "ORDER BY products.id" in compiled
