@@ -126,9 +126,19 @@ Configure the pool with environment variables:
 
 The request-scoped database dependency rolls back the active transaction when an exception escapes a request and always closes the session. Successful write endpoints remain responsible for explicitly committing their changes.
 
-## Authentication and production limitations
+## Authentication and role-based authorization
 
-The current API does **not** implement authentication or role-based authorization. CORS restrictions and rate limiting are not substitutes for access control. Do not expose this API to the public internet or use it with real customer data until authentication, authorization, and appropriate operational controls are implemented.
+Business endpoints under `/v1/customers`, `/v1/products`, `/v1/orders`, and `/v1/reports` require a bearer access token. Obtain a token from `POST /v1/auth/token` using a JSON body containing `username` and `password`, then send it as `Authorization: Bearer <access_token>`. `GET /v1/auth/me` returns the authenticated account. Access tokens expire after 30 minutes by default; configure `ACCESS_TOKEN_EXPIRE_MINUTES` (5–1440).
+
+OpsFlow supports three roles:
+
+- `viewer`: read customers, products, orders, and reports.
+- `operator`: viewer permissions plus create and update operations.
+- `admin`: all operator permissions plus delete operations.
+
+Public registration is intentionally disabled. After applying migrations, create the first account from the project root with `python scripts/create_user.py --username admin --role admin`. The script prompts for the password without echoing it. Create additional accounts with the `viewer` or `operator` role as needed.
+
+Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes; plaintext passwords are never stored. JWTs are signed with `JWT_SECRET_KEY`. The built-in key is for local development only: before any deployment, set a unique cryptographically random secret of at least 32 characters in the environment and protect it like a password. Never commit production secrets. CORS restrictions and rate limiting are not substitutes for authentication or authorization.
 
 The in-process rate limiter is suitable only for a single application process. Use a shared store such as Redis for multiple workers or instances. Deploy behind HTTPS, restrict database network access, store secrets outside source control, and establish tested backup and restore procedures before handling production data.
 
