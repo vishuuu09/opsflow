@@ -466,7 +466,7 @@ class CsvImporter:
                             supplier=product_data.get('supplier'),
                             weight=product_data.get('weight'),
                             dimensions=product_data.get('dimensions'),
-                            metadata=product_data.get('metadata'),
+                            product_metadata=product_data.get('metadata'),
                         )
                         self.db.add(new_product)
                         self.results.created_products += 1
