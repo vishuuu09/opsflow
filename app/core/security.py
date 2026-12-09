@@ -37,7 +37,7 @@ def hash_password(password: str) -> str:
     derived = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt, _PASSWORD_ITERATIONS
     )
-    return f"pbkdf2_sha256$310000${_b64encode(salt)}${_b64encode(derived)}"
+    return "$".join(("pbkdf2_sha256", str(_PASSWORD_ITERATIONS), _b64encode(salt), _b64encode(derived)))
 
 
 def verify_password(password: str, encoded_hash: str) -> bool:
