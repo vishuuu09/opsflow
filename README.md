@@ -62,7 +62,7 @@ uvicorn app.main:app --reload
 
 Open the interactive API documentation at [http://127.0.0.1:8000/api/docs](http://127.0.0.1:8000/api/docs).
 
-The default database URL is `sqlite:///./opsflow.db`. Set `DATABASE_URL` in the environment to use a different SQLAlchemy-supported database URL.
+The default database URL is `sqlite:///./opsflow.db`. Set `DATABASE_URL` in the environment to use a different SQLAlchemy-supported database URL.\n\nAPI requests are rate-limited to 120 requests per client per 60-second rolling window by default. Configure `RATE_LIMIT_REQUESTS` and `RATE_LIMIT_WINDOW_SECONDS` through environment variables. The included limiter is process-local; use a shared store such as Redis when deploying multiple workers or application instances.
 
 ## API overview
 
