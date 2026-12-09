@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 
 from app.core.database import get_db
 from app.models.customer import Customer
@@ -32,6 +32,48 @@ def _locked_products_statement(product_ids):
         .order_by(Product.id)
         .with_for_update()
     )
+
+
+def _decrement_inventory(db: Session, requested_quantities: dict) -> None:
+    """Atomically decrement stock only when enough inventory remains."""
+    for product_id, quantity in sorted(requested_quantities.items()):
+        result = db.execute(
+            update(Product)
+            .where(
+                Product.id == product_id,
+                Product.is_active.is_(True),
+                Product.stock_quantity >= quantity,
+            )
+            .values(stock_quantity=Product.stock_quantity - quantity)
+        )
+
+        if result.rowcount == 1:
+            continue
+
+        # The stock or product state changed after it was initially read.
+        current_product = db.execute(
+            select(Product).where(Product.id == product_id)
+        ).scalar_one_or_none()
+        db.rollback()
+
+        if current_product is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Product with ID {product_id} not found",
+            )
+        if not current_product.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Product with ID {product_id} is not active",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Product with ID {product_id} has insufficient stock "
+                f"(available: {current_product.stock_quantity}, "
+                f"requested: {quantity})"
+            ),
+        )
 
 
 @router.post(
@@ -107,9 +149,9 @@ async def create_order(
             )
         )
 
-    # Reduce inventory only after all requested quantities have passed checks.
-    for product_id, requested_quantity in requested_quantities.items():
-        products_by_id[product_id].stock_quantity -= requested_quantity
+    # Use a conditional UPDATE so stock cannot go negative even if another
+    # transaction changes inventory after the initial validation query.
+    _decrement_inventory(db, requested_quantities)
 
     # Calculate tax (simple 10% tax for now)
     tax_rate = 0.10
