@@ -79,7 +79,7 @@ The API routers are mounted under the `/v1` prefix:
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
 ## Database pooling and transactions
-Order creation also locks the selected inventory rows with `SELECT ... FOR UPDATE` on databases that support row-level locking. Rows are locked in ascending product ID order to reduce deadlock risk when orders contain multiple products. SQLite does not implement row-level `FOR UPDATE`; use PostgreSQL for production workloads that require concurrent inventory-write protection.
+Order creation locks selected inventory rows with `SELECT ... FOR UPDATE` on databases that support row-level locking, in ascending product ID order to reduce deadlock risk. It also decrements stock using conditional SQL updates (`stock_quantity >= requested_quantity`) rather than relying only on values read earlier. This protects the stock constraint even on SQLite, where row-level `FOR UPDATE` is not implemented. PostgreSQL remains the recommended production database for higher-concurrency workloads.
 
 
 The SQLAlchemy engine uses connection pre-ping to detect stale pooled connections and configurable pool sizing for file-backed databases. In-memory SQLite uses a shared static connection pool for reliable test and local behavior.
