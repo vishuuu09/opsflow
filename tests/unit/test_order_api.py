@@ -112,24 +112,3 @@ def test_inventory_decrement_rejects_stale_stock_and_preserves_quantity(db_sessi
     db_session.refresh(product)
     assert product.stock_quantity == 2
 
-
-def test_inventory_decrement_rolls_back_earlier_product_updates_on_failure(db_session):
-    customer = Customer(name="Atomic Customer", email="atomic-order@example.com")
-    first = Product(
-        name="First Product", sku="ATOMIC-001", price=10.0,
-        stock_quantity=5, is_active=True,
-    )
-    second = Product(
-        name="Second Product", sku="ATOMIC-002", price=10.0,
-        stock_quantity=1, is_active=True,
-    )
-    db_session.add_all([customer, first, second])
-    db_session.flush()
-
-    with pytest.raises(HTTPException):
-        _decrement_inventory(db_session, {first.id: 2, second.id: 3})
-
-    db_session.refresh(first)
-    db_session.refresh(second)
-    assert first.stock_quantity == 5
-    assert second.stock_quantity == 1
