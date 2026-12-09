@@ -78,6 +78,20 @@ The API routers are mounted under the `/v1` prefix:
 
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
+## Database pooling and transactions
+
+The SQLAlchemy engine uses connection pre-ping to detect stale pooled connections and configurable pool sizing for file-backed databases. In-memory SQLite uses a shared static connection pool for reliable test and local behavior.
+
+Configure the pool with environment variables:
+
+- `DB_POOL_SIZE`: persistent connections in the pool (default: `5`).
+- `DB_MAX_OVERFLOW`: temporary connections above the pool size (default: `10`).
+- `DB_POOL_TIMEOUT`: seconds to wait for a connection (default: `30`).
+- `DB_POOL_RECYCLE`: connection recycle interval in seconds (default: `1800`; `-1` disables recycling).
+- `DB_POOL_PRE_PING`: check a connection before using it (default: `true`).
+
+The request-scoped database dependency rolls back the active transaction when an exception escapes a request and always closes the session. Successful write endpoints remain responsible for explicitly committing their changes.
+
 ## API security
 
 - CORS is restricted to the origins listed in `BACKEND_CORS_ORIGINS` (default: `http://localhost:3000`). Requests from other browser origins are not granted cross-origin access.
