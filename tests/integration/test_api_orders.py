@@ -1,0 +1,58 @@
+"""Integration tests for Order API search and filter validation."""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__) + "/../..")
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "customer_id=0",
+        "min_total=-1",
+        "max_total=-1",
+        "sort_by=unknown",
+        "sort_order=sideways",
+        "start_date=not-a-date",
+        "end_date=not-a-date",
+        "min_total=100&max_total=50",
+        "start_date=2026-12-10T00:00:00&end_date=2026-12-09T00:00:00",
+    ],
+)
+def test_list_orders_rejects_invalid_search_parameters(query):
+    """Invalid order filters should return HTTP 422, not be ignored."""
+    client = TestClient(app)
+
+    response = client.get(f"/v1/orders/?{query}")
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "sort_by=order_number&sort_order=asc",
+        "sort_by=created_at&sort_order=desc",
+        "min_total=10&max_total=100",
+        "start_date=2026-12-01T00:00:00&end_date=2026-12-31T23:59:59",
+        "customer_id=1&page=1&size=25",
+    ],
+)
+def test_list_orders_accepts_valid_search_parameters(query):
+    """Supported order filters and sorting options should remain usable."""
+    client = TestClient(app)
+
+    response = client.get(f"/v1/orders/?{query}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "orders" in data
+    assert "total" in data
+    assert "page" in data
+    assert "size" in data
