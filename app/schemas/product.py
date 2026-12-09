@@ -1,8 +1,8 @@
 """Pydantic schemas for Product."""
 
 from datetime import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field
+from typing import Optional, List, Literal
+from pydantic import BaseModel, Field, model_validator
 
 
 class ProductCreate(BaseModel):
@@ -89,7 +89,18 @@ class ProductSearchParams(BaseModel):
     min_stock: Optional[int] = Field(None, ge=0)
     is_featured: Optional[bool] = None
     is_active: Optional[bool] = None
-    sort_by: Optional[str] = None
-    sort_order: Optional[str] = "asc"
+    sort_by: Optional[Literal["name", "price", "stock_quantity", "created_at"]] = None
+    sort_order: Literal["asc", "desc"] = "asc"
     page: int = Field(1, ge=1)
     size: int = Field(50, ge=1, le=1000)
+
+    @model_validator(mode="after")
+    def validate_price_range(self):
+        """Reject a minimum price greater than the maximum price."""
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price must be less than or equal to max_price")
+        return self
