@@ -11,10 +11,12 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
+from app.core.logging_config import configure_logging
 from app.core.rate_limiter import RateLimiter
 from app.core.database import engine
 from sqlalchemy import text
 
+configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
 logger = logging.getLogger(__name__)
 rate_limiter = RateLimiter(
     limit=settings.RATE_LIMIT_REQUESTS,
