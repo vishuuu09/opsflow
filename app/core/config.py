@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = Field(default="INFO", pattern="^(DEBUG|INFO|WARNING|ERROR|CRITICAL)$")
     LOG_FORMAT: str = Field(default="json", pattern="^(json|text)$")
 
+    # Authentication
+    JWT_SECRET_KEY: str = Field(
+        default="opsflow-local-development-secret-change-before-production-2026",
+        min_length=32,
+        description="Use a unique random secret of at least 32 characters in every deployed environment.",
+    )
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=5, le=1440)
+
     # CORS
     BACKEND_CORS_ORIGINS: List[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
