@@ -6,6 +6,7 @@ from sqlalchemy import select, func
 from typing import Optional
 
 from app.core.database import get_db
+from app.core.security import authorize_api_request
 from app.models.customer import Customer
 from app.schemas.customer import (
     CustomerCreate,
@@ -16,7 +17,7 @@ from app.schemas.customer import (
 )
 
 
-router = APIRouter(prefix="/v1/customers", tags=["Customers"])
+router = APIRouter(prefix="/v1/customers", tags=["Customers"], dependencies=[Depends(authorize_api_request)])
 
 
 @router.post(
