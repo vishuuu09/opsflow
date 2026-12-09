@@ -4,6 +4,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+# Never let tests use a developer's .env or application database.
+# The in-memory SQLite engine is shared by the app and fixtures during tests.
+os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+
 import pytest
 
 from app.core.config import Settings
