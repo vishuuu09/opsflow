@@ -8,12 +8,13 @@ from sqlalchemy import and_, extract, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import authorize_api_request
 from app.models.customer import Customer
 from app.models.order import Order, OrderItem
 from app.models.product import Product
 
 
-router = APIRouter(prefix="/v1/reports", tags=["Reports"])
+router = APIRouter(prefix="/v1/reports", tags=["Reports"], dependencies=[Depends(authorize_api_request)])
 
 
 def _date_conditions(column, start_date: date | None, end_date: date | None):
