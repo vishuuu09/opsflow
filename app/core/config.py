@@ -21,6 +21,11 @@ class Settings(BaseSettings):
         default="sqlite:///./opsflow.db",
         description="Database connection URL. Use 'sqlite:///./opsflow.db' for SQLite or 'postgresql://user:pass@localhost/db' for PostgreSQL.",
     )
+    DB_POOL_SIZE: int = Field(default=5, ge=1)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0)
+    DB_POOL_TIMEOUT: int = Field(default=30, ge=1)
+    DB_POOL_RECYCLE: int = Field(default=1800, ge=-1)
+    DB_POOL_PRE_PING: bool = True
 
     # API
     API_V1_STR: str = "/api/v1"
