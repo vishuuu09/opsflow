@@ -65,6 +65,16 @@ async def list_products(
     db: Session = Depends(get_db),
 ):
     """List products with pagination, filtering, and sorting."""
+    if (
+        search.min_price is not None
+        and search.max_price is not None
+        and search.min_price > search.max_price
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="min_price must be less than or equal to max_price",
+        )
+
     stmt = select(Product)
     count_stmt = select(func.count()).select_from(Product)
 
