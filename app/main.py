@@ -1,14 +1,14 @@
 """Main application entry point for OpsFlow."""
 
 import logging
+import time
+import uuid
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
-
-from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +19,49 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url="/api/redoc",
 )
+
+
+@app.middleware("http")
+async def request_logging_middleware(request: Request, call_next):
+    """Attach a request ID and log request duration and outcome."""
+    supplied_id = request.headers.get("X-Request-ID", "")
+    try:
+        request_id = str(uuid.UUID(supplied_id)) if supplied_id else str(uuid.uuid4())
+    except (ValueError, AttributeError):
+        request_id = str(uuid.uuid4())
+
+    request.state.request_id = request_id
+    started_at = time.perf_counter()
+    status_code = 500
+
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    except Exception:
+        logger.exception(
+            "Request failed",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": status_code,
+            },
+        )
+        raise
+    finally:
+        duration_ms = (time.perf_counter() - started_at) * 1000
+        logger.info(
+            "HTTP request completed",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": status_code,
+                "duration_ms": round(duration_ms, 2),
+            },
+        )
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -35,7 +78,8 @@ async def http_exception_handler(
                 "code": f"HTTP_{exc.status_code}",
                 "message": message,
                 "details": jsonable_encoder(detail) if not isinstance(detail, str) else None,
-            }
+            },
+            "request_id": getattr(request.state, "request_id", None),
         },
         headers=exc.headers,
     )
@@ -61,7 +105,8 @@ async def request_validation_exception_handler(
                 "code": "VALIDATION_ERROR",
                 "message": "Request validation failed",
                 "details": jsonable_encoder(errors),
-            }
+            },
+            "request_id": getattr(request.state, "request_id", None),
         },
     )
 
@@ -71,7 +116,10 @@ async def unexpected_exception_handler(
     request: Request, exc: Exception
 ) -> JSONResponse:
     """Log unexpected failures and return a safe generic server error."""
-    logger.exception("Unhandled API exception", exc_info=exc)
+    logger.exception(
+        "Unhandled API exception",
+        extra={"request_id": getattr(request.state, "request_id", None)},
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -79,7 +127,8 @@ async def unexpected_exception_handler(
                 "code": "INTERNAL_SERVER_ERROR",
                 "message": "An unexpected error occurred.",
                 "details": None,
-            }
+            },
+            "request_id": getattr(request.state, "request_id", None),
         },
     )
 
