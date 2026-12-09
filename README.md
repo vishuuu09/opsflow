@@ -79,6 +79,8 @@ The API routers are mounted under the `/v1` prefix:
 See the Swagger UI at `/api/docs` for the exact methods, request schemas, filters, and response models.
 
 ## Database pooling and transactions
+Order creation also locks the selected inventory rows with `SELECT ... FOR UPDATE` on databases that support row-level locking. Rows are locked in ascending product ID order to reduce deadlock risk when orders contain multiple products. SQLite does not implement row-level `FOR UPDATE`; use PostgreSQL for production workloads that require concurrent inventory-write protection.
+
 
 The SQLAlchemy engine uses connection pre-ping to detect stale pooled connections and configurable pool sizing for file-backed databases. In-memory SQLite uses a shared static connection pool for reliable test and local behavior.
 
