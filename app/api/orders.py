@@ -54,8 +54,6 @@ def _decrement_inventory(db: Session, requested_quantities: dict) -> None:
         current_product = db.execute(
             select(Product).where(Product.id == product_id)
         ).scalar_one_or_none()
-        db.rollback()
-
         if current_product is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
