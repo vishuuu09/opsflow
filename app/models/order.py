@@ -39,6 +39,11 @@ class Order(Base):
     __table_args__ = (
         Index("ix_orders_created", "created_at"),
         Index("ix_orders_payment", "payment_status"),
+        # Match common order-list filters with chronological sorting.
+        Index("ix_orders_customer_created", "customer_id", "created_at"),
+        Index("ix_orders_status_created", "status", "created_at"),
+        # Supports total-range filters and total-based sorting.
+        Index("ix_orders_total", "total"),
     )
 
     def __repr__(self) -> str:
