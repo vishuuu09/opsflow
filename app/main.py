@@ -221,8 +221,9 @@ async def readiness_check():
 
 
 # Include API routers
-from app.api import customers, products, orders, reports  # noqa: E402,F401
+from app.api import auth, customers, products, orders, reports  # noqa: E402,F401
 
+app.include_router(auth.router)
 app.include_router(customers.router)
 app.include_router(products.router)
 app.include_router(orders.router)
