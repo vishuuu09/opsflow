@@ -56,3 +56,57 @@ def test_list_orders_accepts_valid_search_parameters(query):
     assert "total" in data
     assert "page" in data
     assert "size" in data
+
+
+def test_list_orders_does_not_query_order_items_per_order():
+    """Order summaries should not trigger unused per-order item queries."""
+    from sqlalchemy import event
+
+    from app.core.database import engine
+
+    client = TestClient(app)
+    customer_response = client.post(
+        "/v1/customers/",
+        json={"name": "Query Count Customer", "email": "query-count@example.com"},
+    )
+    assert customer_response.status_code == 201
+    customer_id = customer_response.json()["customer"]["id"]
+
+    product_response = client.post(
+        "/v1/products/",
+        json={
+            "name": "Query Count Product",
+            "sku": "QUERY-COUNT-001",
+            "price": 10.0,
+            "stock_quantity": 10,
+        },
+    )
+    assert product_response.status_code == 201
+    product_id = product_response.json()["product"]["id"]
+
+    for _ in range(2):
+        order_response = client.post(
+            "/v1/orders/",
+            json={
+                "customer_id": customer_id,
+                "items": [{"product_id": product_id, "quantity": 1}],
+            },
+        )
+        assert order_response.status_code == 201
+
+    item_selects = []
+
+    def count_item_queries(connection, cursor, statement, parameters, context, executemany):
+        if "from order_items" in statement.lower():
+            item_selects.append(statement)
+
+    event.listen(engine, "before_cursor_execute", count_item_queries)
+    try:
+        response = client.get("/v1/orders/?size=10")
+    finally:
+        event.remove(engine, "before_cursor_execute", count_item_queries)
+
+    assert response.status_code == 200
+    assert response.json()["total"] == 2
+    assert len(response.json()["orders"]) == 2
+    assert item_selects == []
