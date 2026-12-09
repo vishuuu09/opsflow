@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 from typing import List
+from datetime import datetime
 
 from app.core.database import get_db
 from app.models.customer import Customer
@@ -143,6 +144,27 @@ async def list_orders(
     db: Session = Depends(get_db),
 ):
     """List orders with pagination, filtering, and sorting."""
+    # Reject contradictory ranges instead of silently returning misleading results.
+    if (
+        search.min_total is not None
+        and search.max_total is not None
+        and search.min_total > search.max_total
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="min_total must be less than or equal to max_total",
+        )
+
+    if (
+        search.start_date is not None
+        and search.end_date is not None
+        and search.start_date > search.end_date
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_date must be earlier than or equal to end_date",
+        )
+
     # Build query
     stmt = select(Order)
     count_stmt = select(func.count()).select_from(Order)
@@ -169,23 +191,13 @@ async def list_orders(
         stmt = stmt.where(Order.total <= search.max_total)
         count_stmt = count_stmt.where(Order.total <= search.max_total)
 
-    if search.start_date:
-        try:
-            from datetime import datetime
-            start_dt = datetime.fromisoformat(search.start_date)
-            stmt = stmt.where(Order.created_at >= start_dt)
-            count_stmt = count_stmt.where(Order.created_at >= start_dt)
-        except ValueError:
-            pass
+    if search.start_date is not None:
+        stmt = stmt.where(Order.created_at >= search.start_date)
+        count_stmt = count_stmt.where(Order.created_at >= search.start_date)
 
-    if search.end_date:
-        try:
-            from datetime import datetime
-            end_dt = datetime.fromisoformat(search.end_date)
-            stmt = stmt.where(Order.created_at <= end_dt)
-            count_stmt = count_stmt.where(Order.created_at <= end_dt)
-        except ValueError:
-            pass
+    if search.end_date is not None:
+        stmt = stmt.where(Order.created_at <= search.end_date)
+        count_stmt = count_stmt.where(Order.created_at <= search.end_date)
 
     # Apply sorting
     sort_field = search.sort_by or "created_at"
