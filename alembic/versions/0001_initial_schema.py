@@ -99,6 +99,7 @@ def _upgrade_legacy_schema() -> None:
         batch.alter_column("updated_at", existing_type=sa.DateTime(timezone=True), nullable=False)
 
     with op.batch_alter_table("order_items") as batch:
+        batch.alter_column("unit_price", existing_type=sa.Float(), type_=sa.Numeric(10, 2), existing_nullable=False)
         batch.add_column(sa.Column("total_price", sa.Numeric(10, 2), nullable=True))
         batch.add_column(sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=True))
         # The old schema enforced one row per product per order; the current
