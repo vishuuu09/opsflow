@@ -1,6 +1,6 @@
 """SQLAlchemy model for Product."""
 
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, Numeric, Text, Index
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, Numeric, Text, JSON, Index
 from sqlalchemy.sql import func
 from app.core.database import Base
 
@@ -23,7 +23,7 @@ class Product(Base):
     supplier = Column(String(200), nullable=True)
     weight = Column(String(50), nullable=True)
     dimensions = Column(String(100), nullable=True)
-    product_metadata = Column(Text, nullable=True)
+    product_metadata = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
@@ -43,7 +43,7 @@ class Product(Base):
 
     @property
     def formatted_price(self) -> str:
-        return f"${self.price:.2f}"
+        return f"${this.price:.2f}"
 
     @property
     def is_in_stock(self) -> bool:
