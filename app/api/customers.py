@@ -57,7 +57,7 @@ async def create_customer(
     db.commit()
     db.refresh(new_customer)
 
-    return CustomerResponse(customer=CustomerInDB.from_orm(new_customer))
+    return CustomerResponse(customer=CustomerInDB.model_validate(new_customer))
 
 
 @router.get("/", response_model=CustomerListResponse)
@@ -88,7 +88,7 @@ async def list_customers(
     total_pages = (total + size - 1) // size if total > 0 else 0
 
     return CustomerListResponse(
-        customers=[CustomerInDB.from_orm(c) for c in customers],
+        customers=[CustomerInDB.model_validate(c) for c in customers],
         total=total,
         page=page,
         size=size,
@@ -112,7 +112,7 @@ async def get_customer(
             detail=f"Customer with ID {customer_id} not found",
         )
 
-    return CustomerResponse(customer=CustomerInDB.from_orm(customer))
+    return CustomerResponse(customer=CustomerInDB.model_validate(customer))
 
 
 @router.put("/{customer_id}", response_model=CustomerResponse)
@@ -140,7 +140,7 @@ async def update_customer(
     db.commit()
     db.refresh(customer)
 
-    return CustomerResponse(customer=CustomerInDB.from_orm(customer))
+    return CustomerResponse(customer=CustomerInDB.model_validate(customer))
 
 
 @router.delete("/{customer_id}", status_code=status.HTTP_204_NO_CONTENT)
