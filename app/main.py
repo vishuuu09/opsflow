@@ -4,7 +4,7 @@ import logging
 import time
 import uuid
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -12,6 +12,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import settings
 from app.core.rate_limiter import RateLimiter
+from app.core.database import engine
+from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 rate_limiter = RateLimiter(
@@ -168,11 +170,28 @@ async def root():
     }
 
 
-# Health check
+# Health and readiness checks
 @app.get("/health", tags=["root"])
-async def health_check():
-    """Health check endpoint."""
-    return {"status": "healthy"}
+@app.get("/health/live", tags=["root"])
+async def liveness_check():
+    """Confirm that the API process is running."""
+    return {"status": "alive"}
+
+
+@app.get("/health/ready", tags=["root"])
+async def readiness_check():
+    """Confirm that the API can reach and query its database."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception:
+        logger.warning("Readiness check failed: database is unavailable")
+        raise HTTPException(
+            status_code=503,
+            detail="Service is not ready because the database is unavailable.",
+        )
+
+    return {"status": "ready", "checks": {"database": "ok"}}
 
 
 # Include API routers
