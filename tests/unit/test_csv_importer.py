@@ -1,6 +1,8 @@
 """Tests for CSV importer result accounting and transaction failures."""
 
-from processing.csv_reader import CsvImporter, CsvImportResult
+import pytest
+
+from processing.csv_reader import CsvImporter, CsvImportResult, CsvReader
 
 
 class FakeSession:
@@ -31,6 +33,53 @@ def test_import_results_are_reset_for_each_operation():
     assert importer.results.created_customers == 0
     assert importer.results.errors == []
     assert importer.results.processed_rows == []
+
+
+@pytest.mark.parametrize("operation", ["import_customers", "import_products", "import_orders"])
+def test_each_import_operation_starts_with_fresh_results(monkeypatch, operation):
+    monkeypatch.setattr(CsvReader, "read_file", lambda _path: [])
+    importer = CsvImporter(FakeSession())
+    importer.results.total_rows = 99
+    importer.results.successful_rows = 99
+    importer.results.created_customers = 10
+    importer.results.created_products = 10
+    importer.results.created_orders = 10
+
+    method = getattr(importer, operation)
+    if operation == "import_orders":
+        result = method("unused.csv", existing_customers={}, existing_products={})
+    else:
+        result = method("unused.csv")
+
+    assert result.total_rows == 0
+    assert result.successful_rows == 0
+    assert result.created_customers == 0
+    assert result.created_products == 0
+    assert result.created_orders == 0
+
+
+def test_empty_order_items_are_rejected():
+    result = CsvReader.parse_order_row(
+        {"customer_id": "1", "items": ""},
+        row_index=0,
+        customers={1: object()},
+        products={},
+    )
+
+    assert result.success is False
+    assert "at least one item" in result.error
+
+
+def test_empty_entry_between_order_items_is_rejected():
+    result = CsvReader.parse_order_row(
+        {"customer_id": "1", "items": "2:1,,3:1"},
+        row_index=0,
+        customers={1: object()},
+        products={2: object(), 3: object()},
+    )
+
+    assert result.success is False
+    assert "empty item entry" in result.error
 
 
 def test_commit_failure_rolls_back_and_marks_all_rows_failed():
