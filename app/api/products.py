@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
 from app.core.database import get_db
+from app.core.security import authorize_api_request
 from app.models.product import Product
 from app.schemas.product import (
     ProductCreate,
@@ -16,7 +17,7 @@ from app.schemas.product import (
 )
 
 
-router = APIRouter(prefix="/v1/products", tags=["Products"])
+router = APIRouter(prefix="/v1/products", tags=["Products"], dependencies=[Depends(authorize_api_request)])
 
 
 @router.post(
