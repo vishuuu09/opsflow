@@ -4,6 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__) + '/../..')
 
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -96,6 +97,20 @@ def test_list_products_with_stock_filter():
     client = TestClient(app)
     response = client.get("/v1/products/?min_stock=50")
     assert response.status_code == 200
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "sort_by=unknown",
+        "sort_order=sideways",
+        "min_price=50&max_price=10",
+    ],
+)
+def test_list_products_rejects_invalid_search_parameters(query):
+    """Test product listing rejects unsupported sort and invalid price ranges."""
+    client = TestClient(app)
+    response = client.get(f"/v1/products/?{query}")
+    assert response.status_code == 422
 
 
 def test_get_product():

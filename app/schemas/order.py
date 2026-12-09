@@ -1,24 +1,25 @@
 """Pydantic schemas for Order."""
 
-from typing import Optional, List
-from pydantic import BaseModel, Field, EmailStr, Json
+from datetime import datetime
+from typing import Literal, Optional, List
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class OrderItemCreate(BaseModel):
     """Schema for creating an order item."""
 
     product_id: int = Field(..., description="Product ID")
-    quantity: int = Field(
-        1, ge=1, description="Quantity of the product (must be >= 1)"
-    )
+    quantity: int = Field(1, ge=1, description="Quantity of the product (must be >= 1)")
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "product_id": 1,
                 "quantity": 2,
             }
         }
+    )
 
 
 class OrderItemInDB(BaseModel):
@@ -30,8 +31,7 @@ class OrderItemInDB(BaseModel):
     unit_price: float
     total_price: float
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class OrderItemResponse(BaseModel):
@@ -39,8 +39,8 @@ class OrderItemResponse(BaseModel):
 
     item: OrderItemInDB
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "item": {
                     "id": 1,
@@ -51,6 +51,7 @@ class OrderItemResponse(BaseModel):
                 }
             }
         }
+    )
 
 
 class OrderCreate(BaseModel):
@@ -58,25 +59,17 @@ class OrderCreate(BaseModel):
 
     customer_id: int = Field(..., description="Customer ID")
     items: List[OrderItemCreate] = Field(
-        ..., min_items=1, description="List of order items (must have at least 1 item)"
+        ..., min_length=1, description="List of order items (must have at least 1 item)"
     )
-    shipping_address: Optional[str] = Field(
-        None, description="Shipping address"
-    )
+    shipping_address: Optional[str] = Field(None, description="Shipping address")
     shipping_city: Optional[str] = Field(None, description="Shipping city")
-    shipping_state: Optional[str] = Field(
-        None, description="Shipping state or province"
-    )
-    shipping_postal_code: Optional[str] = Field(
-        None, description="Shipping postal code"
-    )
-    shipping_country: Optional[str] = Field(
-        None, description="Shipping country"
-    )
+    shipping_state: Optional[str] = Field(None, description="Shipping state or province")
+    shipping_postal_code: Optional[str] = Field(None, description="Shipping postal code")
+    shipping_country: Optional[str] = Field(None, description="Shipping country")
     notes: Optional[str] = Field(None, description="Order notes")
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "customer_id": 1,
                 "items": [
@@ -88,22 +81,22 @@ class OrderCreate(BaseModel):
                 "notes": "Customer request for express shipping",
             }
         }
+    )
 
 
 class OrderUpdate(BaseModel):
     """Schema for updating order information."""
 
-    status: Optional[str] = Field(
-        None, description="Order status"
-    )
+    status: Optional[str] = Field(None, description="Order status")
     notes: Optional[str] = Field(None, description="Order notes")
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "status": "shipped",
             }
         }
+    )
 
 
 class OrderInDB(BaseModel):
@@ -117,11 +110,10 @@ class OrderInDB(BaseModel):
     tax: float
     total: float
     payment_status: str
-    created_at: str
-    updated_at: str
+    created_at: datetime
+    updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class OrderWithItemsInDB(BaseModel):
@@ -135,12 +127,11 @@ class OrderWithItemsInDB(BaseModel):
     tax: float
     total: float
     payment_status: str
-    items: List[OrderItemInDB] = []
-    created_at: str
-    updated_at: str
+    items: List[OrderItemInDB] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class OrderResponse(BaseModel):
@@ -148,8 +139,8 @@ class OrderResponse(BaseModel):
 
     order: OrderInDB
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "order": {
                     "id": 1,
@@ -160,6 +151,7 @@ class OrderResponse(BaseModel):
                 }
             }
         }
+    )
 
 
 class OrderListResponse(BaseModel):
@@ -171,8 +163,8 @@ class OrderListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "orders": [
                     {
@@ -189,43 +181,28 @@ class OrderListResponse(BaseModel):
                 "pages": 1,
             }
         }
+    )
 
 
 class OrderSearchParams(BaseModel):
     """Schema for order search and filter parameters."""
 
-    query: Optional[str] = Field(
-        None, max_length=50, description="Search query for order number"
-    )
-    customer_id: Optional[int] = Field(
-        None, description="Filter by customer ID"
-    )
-    status: Optional[str] = Field(
-        None, description="Filter by order status"
-    )
-    min_total: Optional[float] = Field(
-        None, ge=0, description="Minimum total filter"
-    )
-    max_total: Optional[float] = Field(
-        None, ge=0, description="Maximum total filter"
-    )
-    start_date: Optional[str] = Field(
-        None, description="Start date filter (ISO format)"
-    )
-    end_date: Optional[str] = Field(
-        None, description="End date filter (ISO format)"
-    )
-    sort_by: Optional[str] = Field(
+    query: Optional[str] = Field(None, max_length=50, description="Search query for order number")
+    customer_id: Optional[int] = Field(None, ge=1, description="Filter by customer ID")
+    status: Optional[str] = Field(None, description="Filter by order status")
+    min_total: Optional[float] = Field(None, ge=0, description="Minimum total filter")
+    max_total: Optional[float] = Field(None, ge=0, description="Maximum total filter")
+    start_date: Optional[datetime] = Field(None, description="Start date filter (ISO 8601 datetime)")
+    end_date: Optional[datetime] = Field(None, description="End date filter (ISO 8601 datetime)")
+    sort_by: Optional[Literal["order_number", "created_at", "total"]] = Field(
         None, description="Sort field (order_number, created_at, total)"
     )
-    sort_order: Optional[str] = Field(
-        "desc", description="Sort order (asc or desc)"
-    )
+    sort_order: Literal["asc", "desc"] = Field("desc", description="Sort order (asc or desc)")
     page: int = Field(1, ge=1, description="Page number")
     size: int = Field(50, ge=1, le=1000, description="Page size")
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "status": "pending",
                 "min_total": 50.0,
@@ -233,3 +210,4 @@ class OrderSearchParams(BaseModel):
                 "size": 20,
             }
         }
+    )

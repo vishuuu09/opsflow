@@ -1,21 +1,22 @@
-# Core dependencies
+# API and application
 fastapi==0.111.0
 uvicorn[standard]==0.29.0
 sqlalchemy==2.0.32
+alembic==1.13.2
 pydantic==2.7.4
+pydantic-settings==2.3.4
 python-dotenv==1.0.1
 
-# CSV processing
+# Data processing
 pandas==2.2.2
 
 # Testing
 pytest==8.2.1
 pytest-asyncio==0.24.0
 
-# Database drivers
-aiosqlite==3.0.4  # For SQLite async
-# psycopg2-binary==2.9.9  # For PostgreSQL (uncomment if needed)
-
-# Utility libraries
+# Utilities
 structlog==23.2.0
 tqdm==4.66.2
+
+# Note: the application uses SQLAlchemy's synchronous SQLite driver.
+# Install psycopg2-binary separately if PostgreSQL support is enabled.

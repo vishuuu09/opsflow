@@ -1,7 +1,9 @@
 """Pydantic schemas for Customer."""
 
+from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field, EmailStr
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class CustomerCreate(BaseModel):
@@ -9,25 +11,15 @@ class CustomerCreate(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=100, description="Customer full name")
     email: EmailStr = Field(..., description="Customer email address (must be valid email)")
-    phone: Optional[str] = Field(
-        None, max_length=50, description="Customer phone number"
-    )
-    address: Optional[str] = Field(
-        None, description="Customer street address"
-    )
+    phone: Optional[str] = Field(None, max_length=50, description="Customer phone number")
+    address: Optional[str] = Field(None, description="Customer street address")
     city: Optional[str] = Field(None, max_length=100, description="Customer city")
-    state: Optional[str] = Field(
-        None, max_length=100, description="Customer state or province"
-    )
-    postal_code: Optional[str] = Field(
-        None, max_length=20, description="Customer postal code"
-    )
-    country: Optional[str] = Field(
-        None, max_length=100, description="Customer country"
-    )
+    state: Optional[str] = Field(None, max_length=100, description="Customer state or province")
+    postal_code: Optional[str] = Field(None, max_length=20, description="Customer postal code")
+    country: Optional[str] = Field(None, max_length=100, description="Customer country")
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "name": "John Doe",
                 "email": "john.doe@example.com",
@@ -39,41 +31,29 @@ class CustomerCreate(BaseModel):
                 "country": "USA",
             }
         }
+    )
 
 
 class CustomerUpdate(BaseModel):
     """Schema for updating customer information."""
 
-    name: Optional[str] = Field(
-        None, min_length=1, max_length=100, description="Customer full name"
-    )
-    phone: Optional[str] = Field(
-        None, max_length=50, description="Customer phone number"
-    )
-    address: Optional[str] = Field(
-        None, description="Customer street address"
-    )
-    city: Optional[str] = Field(
-        None, max_length=100, description="Customer city"
-    )
-    state: Optional[str] = Field(
-        None, max_length=100, description="Customer state or province"
-    )
-    postal_code: Optional[str] = Field(
-        None, max_length=20, description="Customer postal code"
-    )
-    country: Optional[str] = Field(
-        None, max_length=100, description="Customer country"
-    )
+    name: Optional[str] = Field(None, min_length=1, max_length=100, description="Customer full name")
+    phone: Optional[str] = Field(None, max_length=50, description="Customer phone number")
+    address: Optional[str] = Field(None, description="Customer street address")
+    city: Optional[str] = Field(None, max_length=100, description="Customer city")
+    state: Optional[str] = Field(None, max_length=100, description="Customer state or province")
+    postal_code: Optional[str] = Field(None, max_length=20, description="Customer postal code")
+    country: Optional[str] = Field(None, max_length=100, description="Customer country")
     is_active: Optional[bool] = Field(None, description="Customer active status")
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "name": "John Doe Updated",
                 "is_active": True,
             }
         }
+    )
 
 
 class CustomerInDB(BaseModel):
@@ -92,26 +72,13 @@ class CustomerInDB(BaseModel):
     created_at: str
     updated_at: str
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
+    @field_validator("created_at", "updated_at", mode="before")
     @classmethod
-    def from_orm(cls, obj):
-        """Convert SQLAlchemy model to Pydantic model, converting datetimes to strings."""
-        return cls(
-            id=obj.id,
-            name=obj.name,
-            email=obj.email,
-            phone=obj.phone,
-            address=obj.address,
-            city=obj.city,
-            state=obj.state,
-            postal_code=obj.postal_code,
-            country=obj.country,
-            is_active=obj.is_active,
-            created_at=obj.created_at.isoformat() if obj.created_at else "",
-            updated_at=obj.updated_at.isoformat() if obj.updated_at else "",
-        )
+    def serialize_datetime(cls, value):
+        """Preserve the API's ISO-8601 string representation for timestamps."""
+        return value.isoformat() if isinstance(value, datetime) else value
 
 
 class CustomerResponse(BaseModel):
@@ -119,8 +86,8 @@ class CustomerResponse(BaseModel):
 
     customer: CustomerInDB
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "customer": {
                     "id": 1,
@@ -138,6 +105,7 @@ class CustomerResponse(BaseModel):
                 }
             }
         }
+    )
 
 
 class CustomerListResponse(BaseModel):
@@ -149,8 +117,8 @@ class CustomerListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "customers": [
                     {
@@ -166,3 +134,4 @@ class CustomerListResponse(BaseModel):
                 "pages": 1,
             }
         }
+    )

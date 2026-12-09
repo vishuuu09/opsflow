@@ -25,26 +25,17 @@ class Customer(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    # Indexes for common query patterns
-    __table_args__ = (
-        Index("ix_customers_email", "email", unique=True),
-        Index("ix_customers_active", "is_active"),
-        Index("ix_customers_created", "created_at"),
-    )
+    # Column-level indexes are created automatically by SQLAlchemy.
+    # Keep only the additional timestamp index here.
+    __table_args__ = (Index("ix_customers_created", "created_at"),)
 
     def __repr__(self) -> str:
         return f"<Customer(id={self.id}, name={self.name}, email={self.email})>"
 
     @property
     def full_name(self) -> str:
-        """Return the customer's full name."""
         return self.name
 
     @property
     def contact_info(self) -> dict:
-        """Return contact information as a dictionary."""
-        return {
-            "email": self.email,
-            "phone": self.phone,
-            "address": self.address,
-        }
+        return {"email": self.email, "phone": self.phone, "address": self.address}

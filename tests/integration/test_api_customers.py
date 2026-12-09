@@ -4,6 +4,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__) + '/../..')
 
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -83,6 +84,16 @@ def test_list_customers_active_filter():
     client = TestClient(app)
     response = client.get("/v1/customers/?is_active=True")
     assert response.status_code == 200
+
+@pytest.mark.parametrize(
+    "query",
+    ["page=0", "size=0", "size=1001"],
+)
+def test_list_customers_rejects_invalid_pagination(query):
+    """Test customer pagination rejects values outside supported bounds."""
+    client = TestClient(app)
+    response = client.get(f"/v1/customers/?{query}")
+    assert response.status_code == 422
 
 
 def test_get_customer():

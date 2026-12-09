@@ -3,9 +3,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
-from typing import List
 
 from app.core.database import get_db
+from app.core.security import authorize_api_request
 from app.models.product import Product
 from app.schemas.product import (
     ProductCreate,
@@ -17,7 +17,7 @@ from app.schemas.product import (
 )
 
 
-router = APIRouter(prefix="/v1/products", tags=["Products"])
+router = APIRouter(prefix="/v1/products", tags=["Products"], dependencies=[Depends(authorize_api_request)])
 
 
 @router.post(
@@ -28,10 +28,8 @@ async def create_product(
     db: Session = Depends(get_db),
 ):
     """Create a new product."""
-    # Check if product with same SKU already exists
     stmt = select(Product).where(Product.sku == product_data.sku)
-    result = db.execute(stmt)
-    existing_product = result.scalar_one_or_none()
+    existing_product = db.execute(stmt).scalar_one_or_none()
 
     if existing_product:
         raise HTTPException(
@@ -39,7 +37,6 @@ async def create_product(
             detail=f"Product with SKU {product_data.sku} already exists",
         )
 
-    # Create new product
     new_product = Product(
         name=product_data.name,
         description=product_data.description,
@@ -53,14 +50,14 @@ async def create_product(
         supplier=product_data.supplier,
         weight=product_data.weight,
         dimensions=product_data.dimensions,
-        metadata=product_data.metadata,
+        product_metadata=product_data.metadata,
     )
 
     db.add(new_product)
     db.commit()
     db.refresh(new_product)
 
-    return ProductResponse(product=ProductInDB.from_orm(new_product))
+    return ProductResponse(product=ProductInDB.model_validate(new_product))
 
 
 @router.get("/", response_model=ProductListResponse)
@@ -69,21 +66,24 @@ async def list_products(
     db: Session = Depends(get_db),
 ):
     """List products with pagination, filtering, and sorting."""
-    # Build query
+    if (
+        search.min_price is not None
+        and search.max_price is not None
+        and search.min_price > search.max_price
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="min_price must be less than or equal to max_price",
+        )
+
     stmt = select(Product)
     count_stmt = select(func.count()).select_from(Product)
 
-    # Apply filters
     if search.query:
         search_like = f"%{search.query}%"
-        stmt = stmt.where(
-            (Product.name.ilike(search_like))
-            | (Product.sku.ilike(search_like))
-        )
-        count_stmt = count_stmt.where(
-            (Product.name.ilike(search_like))
-            | (Product.sku.ilike(search_like))
-        )
+        filters = (Product.name.ilike(search_like)) | (Product.sku.ilike(search_like))
+        stmt = stmt.where(filters)
+        count_stmt = count_stmt.where(filters)
 
     if search.category:
         stmt = stmt.where(Product.category == search.category)
@@ -109,42 +109,27 @@ async def list_products(
         stmt = stmt.where(Product.is_active == search.is_active)
         count_stmt = count_stmt.where(Product.is_active == search.is_active)
 
-    # Apply sorting
     sort_field = search.sort_by or "name"
     sort_order = search.sort_order or "asc"
+    sort_columns = {
+        "name": Product.name,
+        "price": Product.price,
+        "stock_quantity": Product.stock_quantity,
+        "created_at": Product.created_at,
+    }
+    sort_column = sort_columns.get(sort_field)
+    if sort_column is not None:
+        stmt = stmt.order_by(
+            sort_column.desc() if sort_order == "desc" else sort_column.asc()
+        )
 
-    if sort_field == "name":
-        if sort_order == "desc":
-            stmt = stmt.order_by(Product.name.desc())
-        else:
-            stmt = stmt.order_by(Product.name.asc())
-    elif sort_field == "price":
-        if sort_order == "desc":
-            stmt = stmt.order_by(Product.price.desc())
-        else:
-            stmt = stmt.order_by(Product.price.asc())
-    elif sort_field == "stock_quantity":
-        if sort_order == "desc":
-            stmt = stmt.order_by(Product.stock_quantity.desc())
-        else:
-            stmt = stmt.order_by(Product.stock_quantity.asc())
-    elif sort_field == "created_at":
-        if sort_order == "desc":
-            stmt = stmt.order_by(Product.created_at.desc())
-        else:
-            stmt = stmt.order_by(Product.created_at.asc())
-
-    # Apply pagination
     count = db.execute(count_stmt).scalar_one()
     offset = (search.page - 1) * search.size
-    stmt = stmt.offset(offset).limit(search.size)
-
-    products = db.execute(stmt).scalars().all()
-
+    products = db.execute(stmt.offset(offset).limit(search.size)).scalars().all()
     total_pages = (count + search.size - 1) // search.size if count > 0 else 0
 
     return ProductListResponse(
-        products=[ProductInDB.from_orm(p) for p in products],
+        products=[ProductInDB.model_validate(product) for product in products],
         total=count,
         page=search.page,
         size=search.size,
@@ -158,17 +143,17 @@ async def get_product(
     db: Session = Depends(get_db),
 ):
     """Get a specific product by ID."""
-    stmt = select(Product).where(Product.id == product_id)
-    result = db.execute(stmt)
-    product = result.scalar_one_or_none()
+    product = db.execute(
+        select(Product).where(Product.id == product_id)
+    ).scalar_one_or_none()
 
-    if not product:
+    if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Product with ID {product_id} not found",
         )
 
-    return ProductResponse(product=ProductInDB.from_orm(product))
+    return ProductResponse(product=ProductInDB.model_validate(product))
 
 
 @router.put("/{product_id}", response_model=ProductResponse)
@@ -178,25 +163,24 @@ async def update_product(
     db: Session = Depends(get_db),
 ):
     """Update product information."""
-    stmt = select(Product).where(Product.id == product_id)
-    result = db.execute(stmt)
-    product = result.scalar_one_or_none()
+    product = db.execute(
+        select(Product).where(Product.id == product_id)
+    ).scalar_one_or_none()
 
-    if not product:
+    if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Product with ID {product_id} not found",
         )
 
-    # Update fields if provided
     update_data = product_data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
-        setattr(product, field, value)
+        setattr(product, "product_metadata" if field == "metadata" else field, value)
 
     db.commit()
     db.refresh(product)
 
-    return ProductResponse(product=ProductInDB.from_orm(product))
+    return ProductResponse(product=ProductInDB.model_validate(product))
 
 
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -205,11 +189,11 @@ async def delete_product(
     db: Session = Depends(get_db),
 ):
     """Delete a product."""
-    stmt = select(Product).where(Product.id == product_id)
-    result = db.execute(stmt)
-    product = result.scalar_one_or_none()
+    product = db.execute(
+        select(Product).where(Product.id == product_id)
+    ).scalar_one_or_none()
 
-    if not product:
+    if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Product with ID {product_id} not found",
@@ -217,5 +201,4 @@ async def delete_product(
 
     db.delete(product)
     db.commit()
-
     return None

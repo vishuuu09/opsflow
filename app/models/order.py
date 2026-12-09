@@ -1,6 +1,6 @@
-"""SQLAlchemy model for Order."""
+"""SQLAlchemy models for Order and OrderItem."""
 
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, Numeric, ForeignKey, Index, JSON, Text
+from sqlalchemy import Column, Integer, String, DateTime, Numeric, ForeignKey, Index, Text
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 from app.core.database import Base
@@ -31,17 +31,19 @@ class Order(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    # Relationships
     customer = relationship("Customer", backref="orders")
     items = relationship("OrderItem", backref="order", cascade="all, delete-orphan")
 
-    # Indexes for common query patterns
+    # Indexes on id, order_number, customer_id and status are generated
+    # from their Column declarations. Keep only additional query indexes.
     __table_args__ = (
-        Index("ix_orders_order_number", "order_number", unique=True),
-        Index("ix_orders_customer", "customer_id"),
-        Index("ix_orders_status", "status"),
         Index("ix_orders_created", "created_at"),
         Index("ix_orders_payment", "payment_status"),
+        # Match common order-list filters with chronological sorting.
+        Index("ix_orders_customer_created", "customer_id", "created_at"),
+        Index("ix_orders_status_created", "status", "created_at"),
+        # Supports total-range filters and total-based sorting.
+        Index("ix_orders_total", "total"),
     )
 
     def __repr__(self) -> str:
@@ -49,18 +51,14 @@ class Order(Base):
 
     @property
     def formatted_total(self) -> str:
-        """Return total as formatted string."""
         return f"${self.total:.2f}"
 
     @property
     def formatted_subtotal(self) -> str:
-        """Return subtotal as formatted string."""
         return f"${self.subtotal:.2f}"
 
     @property
     def item_count(self) -> int:
-        """Return the number of items in the order."""
-        # This will be calculated from the items relationship
         return len(self.items) if self.items else 0
 
 
@@ -77,21 +75,15 @@ class OrderItem(Base):
     total_price = Column(Numeric(10, 2), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    # Indexes
-    __table_args__ = (
-        Index("ix_order_items_order", "order_id"),
-        Index("ix_order_items_product", "product_id"),
-    )
+    # Column-level indexes on id, order_id and product_id are automatic.
 
     def __repr__(self) -> str:
         return f"<OrderItem(id={self.id}, order_id={self.order_id}, product_id={self.product_id}, qty={self.quantity})>"
 
     @property
     def formatted_unit_price(self) -> str:
-        """Return unit price as formatted string."""
         return f"${self.unit_price:.2f}"
 
     @property
     def formatted_total_price(self) -> str:
-        """Return total price as formatted string."""
         return f"${self.total_price:.2f}"
