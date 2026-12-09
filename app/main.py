@@ -81,7 +81,7 @@ async def http_exception_handler(
             },
             "request_id": getattr(request.state, "request_id", None),
         },
-        headers=exc.headers,
+        headers={**(exc.headers or {}), "X-Request-ID": getattr(request.state, "request_id", "")},
     )
 
 
@@ -108,6 +108,7 @@ async def request_validation_exception_handler(
             },
             "request_id": getattr(request.state, "request_id", None),
         },
+        headers={"X-Request-ID": getattr(request.state, "request_id", "")},
     )
 
 
@@ -130,6 +131,7 @@ async def unexpected_exception_handler(
             },
             "request_id": getattr(request.state, "request_id", None),
         },
+        headers={"X-Request-ID": getattr(request.state, "request_id", "")},
     )
 
 
